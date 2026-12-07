@@ -1,7 +1,7 @@
 # Estado y Backlog de Implementación
 
 **Última actualización:** 2026-12-07  
-**Estado global:** Incremento 0 (esqueleto técnico) implementado y validado en local; sin funciones de negocio.  
+**Estado global:** Incremento 0 (esqueleto técnico) listo: validado en local y en CI; sin funciones de negocio.  
 **Plan:** [IMPLEMENTATION_ROADMAP.md](./IMPLEMENTATION_ROADMAP.md)  
 **Catálogo funcional:** [MODULE_CATALOG.md](../MODULE_CATALOG.md)  
 **Fuente de requisitos:** [ESPECIFICACION_CONSOLIDADA_SISTEMA.md](../ESPECIFICACION_CONSOLIDADA_SISTEMA.md)
@@ -11,7 +11,7 @@ Las casillas `[X]` en la sección documental significan que existe el documento;
 ## 1. Estado actual
 
 - El repositorio contiene `apps/api` (Spring Boot), `apps/web` (React/Vite), `docs/` y la configuración raíz (`compose.yaml`, `.env.example`, CI). Versiones y comandos en el [README](../../README.md).
-- Git inicializado (rama `main`) el 2026-12-07 con los documentos preservados; **todavía sin commit inicial ni repositorio remoto**.
+- Git inicializado (rama `main`) el 2026-12-07 con los documentos preservados. Repositorio remoto **privado**: `https://github.com/Coredel-A/SistemaFicct2.0`.
 - Stack (ADR-010), mecanismo de autenticación (ADR-011), enfoque de almacenamiento (ADR-012) y estructura/CI (ADR-013) aprobados el 2026-12-07.
 - La división funcional propuesta comprende 17 módulos y está trazada a RF-01–RF-33 y CU-01–CU-34.
 - Hay estados iniciales simples propuestos; sus nombres y permisos finales deben validarse por proceso.
@@ -26,14 +26,14 @@ Las casillas `[X]` en la sección documental significan que existe el documento;
 - [X] Aprobar stack/versiones, runtime, estructura de aplicaciones y comandos de desarrollo/pruebas (ADR-010, ADR-013; 2026-12-07).
 - [ ] Validar operación de cuentas y duración de sesión propuesta. *Mecanismo aprobado (ADR-011); Director administra altas/bajas en la propuesta DEC-T-004; bootstrap y tiempos de sesión deben confirmarse antes de producción.*
 - [ ] Validar la política de archivos propuesta. *Abstracción aprobada (ADR-012); formatos/límites propuestos; retención, destino/responsable de respaldos y restauración deben confirmarse antes de producción (DEC-T-002).*
-- [X] Verificar/inicializar Git conservando los cambios documentales existentes (inicializado; commit inicial pendiente).
+- [X] Verificar/inicializar Git conservando los cambios documentales existentes (commit inicial `a835257`, publicado en GitHub).
 
 ### B. Crear esqueleto técnico
 
 - [X] Documentar comandos reproducibles para instalar, ejecutar y probar ([README](../../README.md)).
 - [X] Añadir health checks y manejo de secretos (`.env` no versionado, `.env.example` sin credenciales reales).
 - [ ] Validación de configuración: la API no tiene valores por defecto para `DB_URL`/`DB_USERNAME`/`DB_PASSWORD`; el comportamiento ante su ausencia no tiene prueba automatizada.
-- [ ] Crear CI mínimo para formato/lint, build y pruebas disponibles. *Workflow creado (`.github/workflows/ci.yml`) pero nunca ejecutado: no hay repositorio remoto.*
+- [X] Crear CI mínimo para formato/lint, build y pruebas disponibles (`.github/workflows/ci.yml`; run 47944414686 en verde).
 
 ### C. Implementar primer flujo de extremo a extremo
 
@@ -50,7 +50,7 @@ Las casillas `[X]` en la sección documental significan que existe el documento;
 
 | Incremento | Alcance | Estado |
 |---|---|---|
-| 0 | Decisiones de arranque y esqueleto reproducible | En progreso: validado en local; falta commit inicial y primera ejecución de CI |
+| 0 | Decisiones de arranque y esqueleto reproducible | Listo (2026-12-07): validado en local y en CI |
 | 1 | MOD-01 acceso, permisos iniciales y auditoría | Pendiente |
 | 2 | MOD-02 correspondencia y MOD-03 documentos | Pendiente |
 | 3 | MOD-04 trámites estudiantiles y MOD-05 casos especiales | Pendiente |
@@ -97,9 +97,10 @@ No usar “Listo” para un módulo completo si hay criterios bloqueantes o deci
   - Node del sistema actualizado de 22.15.1 a 24.22.3 (npm 11.19.1) con `winget install OpenJS.NodeJS.24`; repetido en `apps/web`: `npm ci` sin avisos de motor, lint, formato, typecheck, 4 pruebas y build OK.
   - Recorrido manual: `docker compose up -d --wait` (PostgreSQL saludable) → `./mvnw spring-boot:run` (arranca en ~6 s, Flyway crea su tabla de historial) → `GET /actuator/health` = 200 `{"status":"UP"}`; `GET /api/x` = 403; `GET /actuator/env` = 403 → `npm run dev` y `GET http://localhost:5173/actuator/health` vía proxy = 200 `UP`.
 - **Hallazgos:** en esta máquina el puerto 5432 lo ocupa un servicio PostgreSQL 17 instalado localmente (`postgresql-x64-17`, ajeno al proyecto); se usó `POSTGRES_PORT=5433` en el `.env` local (documentado en el README). Flyway avisa "No migrations found": esperado, el Incremento 0 no crea tablas.
-- **No verificado:** ejecución de la CI en GitHub (no hay remoto); clonado limpio desde Git (no hay commit).
+- **CI en GitHub:** el primer run (47944285258) falló en el job de la API con `./mvnw: Permission denied` porque `mvnw` se registró sin permiso de ejecución; corregido en `82b166f` (`git update-index --chmod=+x`). El run 47944414686 sobre `82b166f` terminó en verde: job web (npm ci, lint, formato, typecheck, pruebas, build) y job API (`./mvnw -B verify`: Spotless OK, 6 pruebas, 0 fallos, contra PostgreSQL 17.12 en Testcontainers). Ambos jobs parten de un checkout limpio del repositorio.
+- **No verificado:** prueba automatizada del arranque sin variables de base de datos; recorrido manual completo desde un clonado nuevo en otra máquina.
 - **Decisiones pendientes al cierre de la validación del Incremento 0 (antes de la propuesta siguiente):** DEC-F-011 (matriz de permisos), DEC-T-004 (alta/baja de cuentas, cuentas iniciales, duración de sesión), DEC-T-002 (formatos, límites, retención y respaldo de archivos).
-- **Estado de salida:** `En progreso` — criterios técnicos validados en local; falta commit inicial y primera ejecución verde de la CI para cerrar el criterio de "clonar y ejecutar".
+- **Estado de salida:** `Listo` para el Incremento 0 — criterios del roadmap cumplidos: comandos documentados, pruebas automáticas en verde en local y en CI desde checkout limpio, sin secretos en el repositorio. Las decisiones pendientes listadas bloquean el Incremento 1/2, no este.
 
 ### Sesión 2026-12-07 — propuestas iniciales de permisos y archivos
 

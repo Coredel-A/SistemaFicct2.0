@@ -1,0 +1,71 @@
+# Actores y Matriz Inicial Propuesta de Permisos
+
+## 1. Estado
+
+Esta matriz inicial es una propuesta revisable preparada con autorización del usuario el 2026-12-07. El Director administra las cuentas y la configuración crítica del sistema. Esto no significa que deba ejecutar personalmente cada tarea operativa ni que el sistema decida quién tiene autoridad legal para resolver cada trámite. Validar la matriz por operación antes de usar cuentas reales en producción. No copiar los endpoints, estados o permisos de las fichas heredadas `MOD_01`–`MOD_07`.
+
+Los únicos actores humanos con cuenta en el alcance actual son:
+
+1. Director de Carrera.
+2. Coordinación Académica.
+3. Secretaría/Auxiliar.
+
+Estudiantes, postulantes docentes, CPD, campus, Consejo de Carreras y otras unidades no inician sesión. Sus solicitudes o respuestas se registran por el personal interno.
+
+## 2. Evidencia de la reunión
+
+- El Director es quien accede al correo oficial donde se reciben currículums y al sistema académico externo mencionado como “ANSI”.
+- La persona entrevistada no tenía acceso a esos sistemas externos. Esto no establece por sí solo todos sus permisos en la nueva aplicación.
+- El nombre “ANSI” no se ha verificado; no diseñar integración ni asumir disponibilidad de datos.
+- El usuario ha indicado que los CV llegan por correo y que el acceso a ese correo lo tiene el Director.
+
+## 3. Matriz inicial propuesta para la primera versión
+
+| Rol | Administración del sistema | Operación y datos | Límites iniciales |
+|---|---|---|---|
+| Director | Administra cuentas, asigna los tres perfiles fijos, supervisa auditoría y cambia parámetros/catálogos críticos con historial. | Acceso a todas las áreas, reportes y exportaciones; único con acceso al CV completo y sus respaldos y a información económica detallada del POA. | No puede borrar o alterar la bitácora ni eliminar físicamente documentos fuera de una política de retención autorizada. |
+| Coordinación Académica | No administra cuentas, perfiles, permisos globales ni parámetros críticos. Puede solicitar cambios de catálogo para aprobación de Dirección. | Acceso operativo amplio a planificación, procesos académicos y expedientes necesarios para su trabajo; puede registrar y consultar actuaciones y resultados humanos conforme al proceso. Acceso a reportes operativos y a información POA no económica cuando sea necesaria. | Sin acceso al CV completo, respaldos de postulantes ni información económica detallada del POA. No borra físicamente registros ni altera la auditoría. |
+| Secretaría/Auxiliar | No administra cuentas, perfiles, permisos globales ni parámetros críticos. | Registra y consulta correspondencia, documentos, solicitudes y actuaciones; mantiene seguimientos; realiza búsquedas y genera reportes autorizados para sus tareas. | Sin acceso al CV completo, respaldos de postulantes ni información económica detallada del POA. No aprueba por el hecho de registrar, no borra físicamente registros ni altera la auditoría. |
+
+### Permisos iniciales por área
+
+| Área/operación | Director | Coordinación Académica | Secretaría/Auxiliar |
+|---|---|---|---|
+| Cuentas y perfiles | Crear/desactivar cuentas, asignar uno de los perfiles fijos y revisar accesos. | Solicitar altas, bajas o cambios. | Solicitar altas, bajas o cambios. |
+| Parámetros críticos y catálogos globales | Administrar y revisar el historial de cambios. | Consultar; proponer cambios para aprobación de Dirección. | Consultar lo necesario para registrar y dar seguimiento. |
+| Correspondencia y documentos | Consultar, registrar, modificar y dar seguimiento. | Consultar, registrar, modificar y dar seguimiento. | Consultar, registrar, modificar metadatos y dar seguimiento. |
+| Trámites y casos especiales | Acceso completo; registrar o revisar determinaciones humanas según el proceso. | Gestionar y revisar casos; registrar determinaciones humanas cuando le correspondan según el proceso. | Registrar recepción, documentos, observaciones y seguimiento; no aprobar por el solo hecho de registrar. |
+| Planificación, mesas, cursos, migraciones y cobertura docente | Acceso completo y control de configuración crítica. | Crear, consultar y actualizar la gestión académica operativa. | Registrar documentos/estados recibidos, consultar y generar reportes autorizados. |
+| Postulantes docentes y currículums | Acceso a todos los datos y documentos. | Sin acceso a postulaciones ni CV en la propuesta V1. | Sin acceso a postulaciones ni CV en la propuesta V1. |
+| POA | Acceso completo, incluida información económica detallada. | Consultar y trabajar con información operativa no económica y reportes autorizados. | Sin acceso a información POA en la propuesta V1. |
+| Titulados, eventos, asistencia y certificados | Acceso completo. | Registrar, consultar y actualizar la gestión operativa. | Registrar, consultar, dar seguimiento y preparar reportes autorizados. |
+| Búsqueda, reportes y exportación | En todas las áreas, respetando la clasificación de datos. | En áreas operativas autorizadas; sin datos de CV ni POA económico. | Solo datos necesarios para sus funciones; sin CV ni POA económico. |
+| Auditoría | Consultar bitácora completa y revisar operaciones sensibles. | Sin acceso a la bitácora completa. | Sin acceso a la bitácora completa. |
+| Borrado físico de registros/documentos | No disponible como acción ordinaria; cualquier disposición futura sigue una política de retención aprobada y deja evidencia. | No permitido. | No permitido. |
+
+Reglas comunes:
+
+- Las cuentas son solo para los tres actores internos. No hay autorregistro ni cuentas para estudiantes, docentes o unidades externas.
+- La autoridad para decidir un trámite no se deriva del perfil de acceso: el sistema registra la decisión humana y su responsable conforme al proceso aplicable.
+- No habilitar borrado físico ordinario. Las correcciones, anulaciones y archivado deben conservar quién actuó, cuándo y el valor anterior cuando corresponda. La eliminación por retención requiere una política aprobada.
+- La autorización se aplica en el backend. Las consultas y exportaciones respetan los mismos límites de datos; el acceso a información sensible y los cambios de configuración quedan auditados.
+- Los perfiles se mantienen fijos en V1; el Director asigna perfiles, pero no se construye un editor dinámico de permisos.
+
+## 4. Propuesta de cuentas y sesiones (DEC-T-004)
+
+- El primer usuario con perfil Director se provisiona mediante un procedimiento de bootstrap seguro, de un solo uso y sin contraseña predeterminada en el código o repositorio.
+- El Director crea y desactiva las cuentas de Coordinación y Secretaría/Auxiliar. La desactivación preserva los expedientes y la auditoría; no se elimina la cuenta con historial.
+- Propuesta inicial de sesión: cierre tras 30 minutos de inactividad y duración máxima de 8 horas. Revisar estos tiempos con Dirección/soporte técnico antes de producción.
+- Recuperación de acceso manual por Dirección. No usar invitaciones temporales ni recuperación por correo hasta aprobarlas.
+
+## 5. Requisitos mínimos antes de habilitar producción
+
+- Validar esta matriz por operación, módulo y tipo de dato, especialmente decisiones, exportaciones y acceso a información económica.
+- Aprobar el procedimiento de bootstrap de la cuenta Director y el procedimiento de desactivación de cuentas.
+- Confirmar los tiempos de sesión y recuperación de acceso.
+- Ejecutar pruebas positivas y negativas para cada permiso de la matriz.
+- Confirmar retención, respaldo y acceso a documentos según DEC-T-002.
+
+## 6. Trazabilidad
+
+Consultar DEC-F-001, DEC-F-011, DEC-F-012, DEC-F-014 y DEC-T-004 en [DECISION_REGISTER.md](./decisions/DECISION_REGISTER.md). La matriz es una base para el Incremento 1, no una política inmutable; los cambios deben quedar versionados y no pueden borrar la auditoría histórica.

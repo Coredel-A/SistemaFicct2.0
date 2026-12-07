@@ -1,0 +1,24 @@
+# Secretos y configuración local (nunca versionar)
+.env
+.env.*
+!.env.example
+
+# Dependencias y artefactos de build
+node_modules/
+dist/
+coverage/
+target/
+*.tsbuildinfo
+
+# Archivos de almacenamiento local de documentos (Incremento 2 en adelante)
+/storage/
+
+# IDE y sistema operativo
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Configuración local de Claude Code
+.claude/settings.local.json

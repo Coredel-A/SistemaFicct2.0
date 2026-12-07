@@ -1,0 +1,42 @@
+# Matriz de Dependencias Funcionales
+
+## 1. Propósito
+
+Esta matriz orienta el orden de integración del plan de [IMPLEMENTATION_ROADMAP.md](./IMPLEMENTATION_ROADMAP.md). No define tecnología, despliegue ni reglas de negocio. Los módulos son áreas funcionales del [catálogo](../MODULE_CATALOG.md), no microservicios.
+
+## 2. Dependencias entre incrementos
+
+| Incremento / módulos | Necesita previamente | Habilita |
+|---|---|---|
+| Decisiones de arranque | Validación de permisos iniciales, stack/versiones, autenticación, archivos y herramientas | Esqueleto reproducible y pruebas automáticas |
+| MOD-01 Acceso/auditoría | Decisiones de arranque | Autorización trazable para todo módulo y protección inicial de postulantes |
+| MOD-02 Correspondencia + MOD-03 Documentos | MOD-01, decisión de almacenamiento de archivos | Oficios, expedientes y documentos enlazables; base de OCR/importación futura |
+| MOD-04 Solicitudes/trámites + MOD-05 Casos especiales | MOD-01, MOD-03, catálogos y ventanas versionadas | Flujos humanos y registro de resultados externos; entrada a reportes/alertas |
+| MOD-06 Planificación + MOD-07 Mesas/cursos + MOD-08 Planes/migraciones | MOD-01, catálogos académicos y calendarios autorizados | Oferta histórica, inscripción/solicitudes asistidas y datos para descriptivos |
+| MOD-09 Cobertura docente | MOD-06; datos de cobertura disponibles | Gestión de vacantes y antecedentes de cobertura, sin sustituir RR.HH. |
+| MOD-10 Postulantes docentes | MOD-01, MOD-03 y permiso reforzado de CV | Convocatorias y postulaciones manuales con confidencialidad |
+| MOD-11 POA + MOD-12 Memoria institucional | MOD-01, MOD-03 y definición de campos mínimos | Comparaciones, historial y reportes institucionales |
+| MOD-13 OCR/importación | MOD-03, contrato de archivos, muestras autorizadas por formato | Texto y datos candidatos sujetos a revisión |
+| MOD-14 Búsqueda/asistente | Índices de datos autorizados; para documentos, MOD-13 validado | Búsqueda y asistente con referencias a fuentes |
+| MOD-15 Alertas | Fuentes de fechas/estados de MOD-02, MOD-04, MOD-05, MOD-06 | Avisos internos explicables y registro de atención |
+| MOD-16 Reportes/analítica | Datos consistentes de módulos operativos y permisos de exportación | Estadísticas descriptivas; predictivo solo tras evaluación |
+| MOD-17 RPA | Proceso manual estable, autorización, datos fuente y reglas de idempotencia | Automatización supervisada específica por tarea |
+
+## 3. Dependencias transversales
+
+| Capacidad compartida | Dependencia/decisión asociada |
+|---|---|
+| Identidad y autorización backend | DEC-F-011, DEC-F-012 y DEC-T-004 |
+| Auditoría e historial | RNF-06, RNF-07 y ADR-003; eventos y retención por especificar |
+| Archivos y acceso | Abstracción y almacenamiento fuera de DB en volumen local definidos por ADR-012; formatos/límites iniciales y retención/respaldo según DEC-T-002 |
+| Estados por proceso | DEC-F-022; sin máquina universal ni editor de workflows en V1 |
+| Trabajos largos y errores | DEC-T-003; elegir mecanismo cuando existan casos de carga/operación |
+| Integración externa | DEC-F-021 y autorización; sistema “ANSI” no identificado |
+
+## 4. Reglas de precedencia
+
+- Los módulos pueden desarrollarse en paralelo solo si sus contratos y decisiones están acordados y no comparten archivos con cambios conflictivos.
+- Para datos del CPD, campus, Consejo, correo oficial o “ANSI”, la dependencia externa se modela como envío/recepción manual hasta aprobación de integración.
+- El fallo de OCR/importación/analítica/RPA/asistente no bloquea la operación manual.
+- Un módulo no consume datos sensibles de otro sin permiso explícito y verificado en backend.
+- La precedencia no convierte una función de fase posterior en descartada del alcance objetivo.

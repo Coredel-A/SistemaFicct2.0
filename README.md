@@ -1,0 +1,93 @@
+# SistemaFicct 2.0
+
+Sistema web interno de apoyo a la gestión administrativa, documental y académica de la Dirección de Carrera de Ingeniería en Sistemas (FICCT-UAGRM).
+
+**Estado:** Incremento 0 (esqueleto técnico reproducible). Todavía no hay funciones de negocio, cuentas ni inicio de sesión. La documentación funcional y técnica está en [docs/](docs/SDD_INDEX.md); empezar por [docs/SDD_INDEX.md](docs/SDD_INDEX.md).
+
+## Estructura
+
+| Ruta | Contenido |
+|---|---|
+| `apps/api` | API central: Spring Boot, Java 21, Maven, PostgreSQL, Flyway |
+| `apps/web` | Cliente web: React, TypeScript, Vite |
+| `docs/` | Especificación, decisiones, roadmap y prácticas (SDD) |
+| `compose.yaml` | PostgreSQL para desarrollo local (no es configuración de producción) |
+| `.github/workflows/ci.yml` | CI: lint, formato, tipos, pruebas y build de ambas aplicaciones |
+
+El servicio Python (OCR y servicios especializados) se incorpora en el Incremento 6 (ADR-010).
+
+## Versiones (ADR-010)
+
+| Herramienta | Versión |
+|---|---|
+| Java (JDK) | 21 LTS |
+| Spring Boot | 4.2.0 |
+| Maven | 3.10.2 (vía wrapper `mvnw`, no requiere instalación) |
+| Node.js | 24 LTS (`.nvmrc`); validado con 24.22.3 y 24.23.0 |
+| npm | el incluido con Node 24 (validado con 11.19.1 y 11.21.3) |
+| React | 19.3.1 |
+| TypeScript | 6.0.3 |
+| Vite | 8.4.1 |
+| Vitest | 5.1.2 |
+| PostgreSQL | 17 (imagen Docker `postgres:17`) |
+| Docker | Docker Desktop o Docker Engine con Compose v2 |
+
+Las versiones exactas de dependencias están fijadas en `apps/api/pom.xml` y `apps/web/package.json`/`package-lock.json`.
+
+## Requisitos previos
+
+- JDK 21.
+- Node.js 24 LTS. El frontend declara `"engines": { "node": ">=24 <25" }`.
+- Docker en ejecución: lo usan PostgreSQL de desarrollo y las pruebas de la API (Testcontainers).
+
+## Primer arranque
+
+```bash
+# 1. Configuración local (no se versiona). Revisar y cambiar la contraseña de ejemplo.
+cp .env.example .env
+
+# 2. Base de datos de desarrollo
+docker compose up -d --wait
+
+# 3. API central  →  http://localhost:8080/actuator/health
+cd apps/api
+./mvnw spring-boot:run          # en Windows (cmd/PowerShell): mvnw.cmd spring-boot:run
+
+# 4. Cliente web (otra terminal)  →  http://localhost:5173
+cd apps/web
+npm ci
+npm run dev
+```
+
+La API lee `../../.env` (la raíz del repositorio) cuando se ejecuta desde `apps/api`; también acepta las mismas variables como variables de entorno del sistema. Sin `DB_URL`, `DB_USERNAME` y `DB_PASSWORD` no arranca. En desarrollo, Vite reenvía `/api` y `/actuator` a `http://localhost:8080` (cambiar con `VITE_DEV_API_TARGET`).
+
+**Si el puerto 5432 está ocupado o reservado** (frecuente en Windows o con un PostgreSQL ya instalado): en `.env` cambiar `POSTGRES_PORT` (por ejemplo, `5433`) y el puerto de `DB_URL` al mismo valor.
+
+Detener la base de datos: `docker compose stop` (conserva datos) o `docker compose down -v` (borra el volumen de desarrollo).
+
+## Validaciones
+
+Las mismas que ejecuta la CI:
+
+```bash
+# API: formato (Spotless), compilación y pruebas (requiere Docker)
+cd apps/api
+./mvnw verify
+./mvnw spotless:apply           # corrige el formato
+
+# Web
+cd apps/web
+npm ci
+npm run lint
+npm run format:check            # npm run format corrige
+npm run typecheck
+npm test
+npm run build
+```
+
+## Reglas del repositorio
+
+- No versionar `.env`, credenciales ni datos reales de estudiantes, docentes o currículums (ni en fixtures, pruebas o logs).
+- El esquema de base de datos solo cambia con migraciones de Flyway en `apps/api/src/main/resources/db/migration`.
+- La autorización se verifica en la API; el cliente web no es control de acceso.
+- Antes de implementar una función, seguir [CLAUDE.md](CLAUDE.md) y [docs/SDD_INDEX.md](docs/SDD_INDEX.md).

@@ -1,7 +1,7 @@
 # Estado y Backlog de Implementación
 
 **Última actualización:** 2026-12-07  
-**Estado global:** Incremento 0 (esqueleto técnico) listo: validado en local y en CI; sin funciones de negocio.  
+**Estado global:** Incrementos 0 y 1 listos para desarrollo (el 1, validado en local y con commit; CI pendiente hasta el push). Incremento 2 (correspondencia y documentos) en curso.  
 **Plan:** [IMPLEMENTATION_ROADMAP.md](./IMPLEMENTATION_ROADMAP.md)  
 **Catálogo funcional:** [MODULE_CATALOG.md](../MODULE_CATALOG.md)  
 **Fuente de requisitos:** [ESPECIFICACION_CONSOLIDADA_SISTEMA.md](../ESPECIFICACION_CONSOLIDADA_SISTEMA.md)
@@ -51,7 +51,7 @@ Las casillas `[X]` en la sección documental significan que existe el documento;
 | Incremento | Alcance | Estado |
 |---|---|---|
 | 0 | Decisiones de arranque y esqueleto reproducible | Listo (2026-12-07): validado en local y en CI |
-| 1 | MOD-01 acceso, permisos iniciales y auditoría | Pendiente |
+| 1 | MOD-01 acceso, permisos iniciales y auditoría | Listo para desarrollo (2026-12-07): criterios del roadmap verificados en local y commit creado; CI pendiente hasta el push; validación de Dirección requerida antes de producción |
 | 2 | MOD-02 correspondencia y MOD-03 documentos | Pendiente |
 | 3 | MOD-04 trámites estudiantiles y MOD-05 casos especiales | Pendiente |
 | 4 | MOD-06 planificación, MOD-07 mesas/cursos, MOD-08 migraciones y MOD-09 cobertura docente | Pendiente |
@@ -107,3 +107,53 @@ No usar “Listo” para un módulo completo si hay criterios bloqueantes o deci
 - **Decisiones/documentos:** se documentó una matriz fija y revisable con administración general del Director, capacidad operativa amplia de Coordinación y registro/consulta/seguimiento/reportes autorizados para Secretaría/Auxiliar. Se propusieron límites de archivos y sesiones como valores iniciales modificables.
 - **Trazabilidad:** DEC-F-011, DEC-T-002, DEC-T-004; [05_USER_ROLES_AND_PERMISSIONS.md](../05_USER_ROLES_AND_PERMISSIONS.md), ADR-011/012 y roadmap.
 - **Estado:** propuestas de diseño registradas; validar permisos y cuentas con Dirección, y retención/respaldo con soporte técnico antes de producción. No se modificó ni validó código en esta tarea.
+
+### Sesión 2026-12-07 — Incremento 1: acceso, perfiles fijos y auditoría
+
+- **Incremento y tarea:** Incremento 1 (MOD-01 y capacidades transversales de autorización/auditoría). Sin módulos de negocio, sin editor de permisos.
+- **RF/CU/RNF:** RF-01/CU-01 (inicio y cierre de sesión de los tres perfiles), RF-02/CU-02 (alta y desactivación de cuentas por el Director, sin autorregistro), RF-03 (auditoría de accesos y cambios sensibles), RNF-03 (autorización en backend), RNF-04 (BCrypt), RNF-06 (bitácora no modificable), RNF-07 (cambio y evento de auditoría en la misma transacción), RNF-08 (sin secretos en logs ni bitácora).
+- **Decisiones aplicadas como base provisional (no definitivas):** DEC-F-011 y DEC-F-012 (matriz fija `MatrizPermisos`, denegación por defecto), DEC-T-004 (Director crea/desactiva cuentas de Coordinación y Secretaría; Director solo por arranque de un solo uso; 30 min de inactividad, 8 h máximo), ADR-011 (sesión en servidor, cookie HttpOnly, CSRF).
+- **Implementado:**
+  - Migración `V1__cuentas_y_bitacora_auditoria.sql`: tabla `usuarios` (sin borrado: trigger) y `bitacora_auditoria` (triggers que rechazan `UPDATE`, `DELETE` y `TRUNCATE`).
+  - API: `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/sesion`, `GET /api/auth/csrf`, `GET/POST /api/cuentas`, `POST /api/cuentas/{id}/desactivacion`. Autorización por URL y por método (`@PreAuthorize`); todo lo no declarado se deniega. Errores JSON con código (`NO_AUTENTICADO`, `SESION_EXPIRADA`, `ACCESO_DENEGADO`, `CSRF_INVALIDO`, `CREDENCIALES_INVALIDAS`, etc.).
+  - Filtro de política de sesión: inactividad, duración máxima y cierre si la cuenta se desactiva; nueva sesión en cada inicio (contra fijación); rotación del token CSRF.
+  - Auditoría de: inicio de sesión (éxito/fallo), cierre, sesión finalizada (con motivo), acceso denegado, cuenta creada, cuenta desactivada y arranque del Director. En fallos de inicio solo se guarda el usuario si la cuenta existe; nunca contraseñas, hashes ni tokens (el detalle rechaza claves sensibles).
+  - Comando `--arranque-director` (sin servidor web, de un solo uso, contraseña por consola sin eco; variable de entorno solo sin consola).
+  - Web: pantalla de inicio de sesión, panel con cierre de sesión, administración de cuentas visible solo con `ADMINISTRAR_CUENTAS`, aviso al expirar la sesión; cliente con token CSRF y reintento único si el token rotó. Nueva dependencia de desarrollo: `@testing-library/user-event` 14.6.14.
+- **Validaciones ejecutadas (Windows 11, JDK 21.0.7, Node 24.22.3, Docker 29.4.2):**
+  - `apps/api`: `./mvnw -B verify` → BUILD SUCCESS; Spotless OK; **60 pruebas, 0 fallos** contra PostgreSQL 17.12 (Testcontainers): `AutenticacionTests` 14, `AdministracionCuentasTests` 16, `PoliticaSesionTests` 9, `BitacoraAuditoriaTests` 9, `SesionHttpRealTests` 2, `ArranqueDirectorTests` 1, `PoliticaContrasenaTests` 3, `HealthAndSecurityTests` 5, `SistemaFicctApiApplicationTests` 1. Incluyen casos positivos y negativos para los tres perfiles, expiración a los 30 min de inactividad y a las 8 h con actividad (reloj simulado), cierre de sesión al desactivar la cuenta, CSRF, cookie `Secure; HttpOnly; SameSite=Strict` sobre HTTP real, rechazo de `UPDATE`/`DELETE`/`TRUNCATE` en la bitácora y de `DELETE` en cuentas.
+  - `apps/web`: `npm run lint`, `npm run format:check`, `npm run typecheck` sin errores; `npm test` → **10 pruebas, 0 fallos**; `npm run build` OK.
+  - Recorrido manual sobre un PostgreSQL 17 temporal (contenedor eliminado al terminar; la base de desarrollo no se tocó): arranque sin contraseña ni consola → salida 2; contraseña débil → salida 1; creación → salida 0; repetición → salida 1 ("ya existe una cuenta Director"). Luego API + Vite: CSRF 204 → login Director 200 con cookie `Secure; HttpOnly; SameSite=Strict` a través del proxy → alta de Coordinación 201 → login de Coordinación 200 → `GET /api/cuentas` 403 `ACCESO_DENEGADO`. La bitácora registró los 5 eventos; ninguna contraseña apareció en base de datos, bitácora ni logs.
+- **No verificado:** ejecución en CI (sin commit ni push, por indicación); interfaz en un navegador real (solo pruebas con jsdom y llamadas HTTP por el proxy); el comando de arranque en una consola interactiva (se probó la vía sin consola).
+- **Límites conocidos y pendientes:**
+  - Validación de Dirección de la matriz (DEC-F-011) y de cuentas/tiempos de sesión (DEC-T-004) antes de producción.
+  - Sin restablecimiento de contraseña por el Director ni cambio de contraseña propia (la recuperación manual por Dirección está propuesta, pero no se pidió implementarla en esta tarea).
+  - Sin consulta de la bitácora en la interfaz/API (CU-03); hoy solo se consulta en la base de datos.
+  - Sin límite de intentos ni bloqueo temporal ante inicios fallidos (solo se auditan).
+  - Sesiones en memoria: se pierden al reiniciar la API y no sirven para varias instancias.
+  - En Windows, los acentos del comando de arranque pueden verse mal si la salida se redirige a un archivo.
+  - Criterios de CV completo y POA económico: no hay aún operaciones de postulantes ni POA; se aplicarán al implementarlas.
+- **Estado de salida:** `En progreso` — implementado y validado en local; falta commit, ejecución en CI y validación de Dirección antes de producción.
+
+### Sesión 2026-12-07 — Incremento 1: arranque local en Windows y diseño de la interfaz
+
+- **Incremento y tarea:** Incremento 1. Diagnóstico del arranque de la API en Windows/PowerShell y rediseño visual de las pantallas existentes (inicio de sesión, panel, administración de cuentas). Sin módulos ni funciones nuevas.
+- **Diagnóstico del arranque:** con la configuración de `.env` (PostgreSQL en 5433) `mvnw.cmd spring-boot:run` desde `apps/api` arranca, conecta, aplica `V1` y responde 200 en `/actuator/health`. El fallo se reprodujo con el contenedor de PostgreSQL detenido: `FlywaySqlUnableToConnectToDbException ... Connection to localhost:5433 refused` → `BUILD FAILURE`. Los logs del contenedor muestran que estuvo detenido y que `V1` no se había aplicado antes en la base de desarrollo (ningún arranque previo llegó a conectarse). Durante la sesión el contenedor volvió a recibir una orden de detención externa (no ejecutada por Claude); se levantó con `docker compose up -d --wait` sin borrar datos. Causa: base de datos no iniciada; no es un defecto del código. Java 21.0.7, variables de `.env`, lectura de `../../.env` y puerto 8080 verificados sin problemas.
+- **Cambios:**
+  - README: sección de solución para `Connection to localhost:<puerto> refused` y comandos de PowerShell para el arranque del Director.
+  - Web: nuevo diseño (paleta azul marino/azul, tipografía del sistema, marca solo textual, sin dependencias nuevas); inicio de sesión compacto y centrado con indicador de carga y estado de la API; barra superior con sesión y cierre; administración de cuentas con tabla y formulario lado a lado (apilados y en bloques en móvil); foco visible, enlace "Saltar al contenido", ayudas de campos alineadas con la validación del backend.
+  - Web: el estado de la API se vuelve a consultar cada 30 s y al volver a la pestaña; los errores sin cuerpo JSON muestran el código HTTP real; la falta de conexión al pedir el token CSRF ya no se presenta como error genérico; "Cargando cuentas…" en vez de "No hay cuentas" mientras se cargan; ícono vacío para evitar el 404 de `/favicon.ico`.
+- **Validaciones ejecutadas:**
+  - `apps/api`: `mvnw.cmd -B verify` → BUILD SUCCESS, Spotless OK, **60 pruebas, 0 fallos**.
+  - `apps/web`: `npm ci`, `npm run lint`, `npm run format:check`, `npm run typecheck` sin errores; `npm test` → **12 pruebas, 0 fallos** (2 nuevas: código HTTP real ante respuestas sin cuerpo; actualización del indicador de la API); `npm run build` OK.
+  - Navegador real (Chrome sin interfaz, con Playwright desde una carpeta temporal, fuera del repositorio) contra un entorno desechable (PostgreSQL temporal, API 8081, Vite en `127.0.0.1:5174`; eliminado al terminar; Director de prueba con contraseña aleatoria no guardada): 20 comprobaciones correctas. Incluyen estado "Disponible", orden de tabulación, credenciales incorrectas, cookie `FICCT_SESION` `HttpOnly; Secure; SameSite=Strict` aceptada en `http://127.0.0.1`, Director crea Coordinación y Secretaría, error de política visible, cierre de sesión, Coordinación y Secretaría sin administración en la interfaz y con 403 en `GET /api/cuentas` (y `POST` de desactivación), Director desactiva Secretaría y esta ya no puede ingresar, y sin desbordamiento horizontal a 1440 px ni a 390 px. En consola solo quedan respuestas esperadas (401 de "sin sesión" al cargar, 401/400/403 de los casos negativos) y la cancelación del primer health check por el doble montaje de React StrictMode en desarrollo.
+- **No verificado:** CI (sin commit ni push); arranque del Director en consola interactiva; lector de pantalla real; Safari/Firefox.
+- **Pendiente para la persona usuaria:** la base de desarrollo no tiene cuenta Director; se crea una sola vez con el procedimiento del README (la contraseña la elige quien lo ejecuta).
+- **Estado de salida:** `En progreso` — sin cambios en los criterios pendientes del Incremento 1.
+
+### Sesión 2026-12-07 — cierre del Incremento 1
+
+- Revalidado antes del commit: `mvnw.cmd -B verify` → 60 pruebas, 0 fallos, BUILD SUCCESS; web: `lint`, `format:check`, `typecheck`, `test` (12 pruebas) y `build` con salida 0.
+- Criterios del roadmap: cada acción protegida probada con perfil permitido y no permitido; ninguna cuenta operativa administra permisos; la auditoría conserva cambios críticos y no se puede alterar; errores de sesión/permisos con código y mensaje claros. El criterio de CV completo/POA económico no aplica todavía (no existen esas operaciones; se aplicará al implementarlas).
+- `.vscode/tasks.json` (tarea local para el arranque del Director) queda fuera del repositorio: `.vscode/` está en `.gitignore`.
+- **Estado de salida:** `Listo` para desarrollo. Pendiente fuera del criterio de salida: CI tras el push y validación de Dirección (DEC-F-011, DEC-T-004) antes de producción.

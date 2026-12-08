@@ -118,6 +118,13 @@ Los ADR existentes son borradores heredados, excepto los que tienen aprobación 
 * **Estado:** Mecanismo aceptado; política operativa inicial propuesta el 2026-12-07 y pendiente de validación de Dirección antes de habilitar cuentas reales. Implementación en el Incremento 1.
 * **Contexto:** Solo tres perfiles internos usan la aplicación (DEC-F-001); no hay clientes externos ni móviles en el alcance.
 * **Decisión:** Spring Security con sesión del lado del servidor, cookie `HttpOnly` y protección CSRF; sin JWT. Contraseñas con hash adaptativo (BCrypt o Argon2, a documentar en configuración, RNF-04). Sin registro abierto. Propuesta DEC-T-004: el primer usuario Director se crea mediante bootstrap seguro y el Director da de alta/desactiva las otras cuentas; no se versionan credenciales ni se borran cuentas con historial. Duración inicial recomendada: 30 minutos de inactividad y máximo 8 horas por sesión. Recuperación manual a cargo de Dirección. En el Incremento 0 todas las rutas, salvo el health check, se deniegan y no existe ninguna cuenta.
+* **Implementación (Incremento 1, 2026-12-07; valores iniciales revisables):**
+  * Contraseñas: `DelegatingPasswordEncoder` con BCrypt de coste 12 (hash con prefijo `{bcrypt}` para poder migrar de algoritmo); mínimo 12 caracteres, máximo 72 bytes (límite de BCrypt) y sin contener el nombre de usuario. Configurable con `ficct.contrasena.*`.
+  * Sesión: en memoria del servidor; cookie `FICCT_SESION` `HttpOnly`, `Secure` y `SameSite=Strict`; nueva sesión en cada inicio (contra fijación). Un filtro aplica 30 min de inactividad, 8 h de duración máxima y el cierre inmediato si la cuenta se desactiva (`ficct.sesion.*`). Al reiniciar la API las sesiones se pierden.
+  * CSRF: modo SPA de Spring Security (cookie `XSRF-TOKEN` + cabecera `X-XSRF-TOKEN`), también para el inicio de sesión; el token se rota al iniciar y cerrar sesión.
+  * Autorización: matriz fija `MatrizPermisos` (perfil → permisos), aplicada en reglas de URL y en los métodos de servicio (`@PreAuthorize`); todo lo no declarado se deniega.
+  * Arranque: comando `--arranque-director` sin servidor web, de un solo uso (bloqueo consultivo de PostgreSQL), contraseña leída por consola sin eco.
+  * Auditoría: tabla `bitacora_auditoria` de solo inserción (triggers que rechazan `UPDATE`, `DELETE` y `TRUNCATE`).
 * **Consecuencias:** Más simple que JWT para usuarios internos y permite cerrar una sesión de inmediato. El bootstrap y los tiempos de sesión deben validarse antes de producción y pueden revisarse. Un futuro cliente móvil o externo, o un SSO institucional, requeriría una nueva decisión. Sustituye la mención a `jjwt`/"sesión JWT" en la Constitución y en ADR-008.
 
 ---

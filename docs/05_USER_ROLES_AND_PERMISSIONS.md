@@ -58,6 +58,18 @@ Reglas comunes:
 - Propuesta inicial de sesión: cierre tras 30 minutos de inactividad y duración máxima de 8 horas. Revisar estos tiempos con Dirección/soporte técnico antes de producción.
 - Recuperación de acceso manual por Dirección. No usar invitaciones temporales ni recuperación por correo hasta aprobarlas.
 
+### 4.1. Aplicación en código (Incremento 1, 2026-12-07)
+
+Base provisional de desarrollo, no política institucional definitiva. La matriz está en `apps/api/src/main/java/bo/edu/uagrm/ficct/api/seguridad/MatrizPermisos.java` y solo contiene permisos de operaciones ya implementadas; todo lo demás se deniega.
+
+| Operación implementada | Director | Coordinación Académica | Secretaría/Auxiliar |
+|---|---|---|---|
+| Iniciar y cerrar sesión; consultar la sesión propia | Sí | Sí | Sí |
+| Listar cuentas, crear cuentas de Coordinación o Secretaría, desactivar cuentas | Sí | No (403 auditado) | No (403 auditado) |
+| Crear cuentas Director | Solo mediante el procedimiento de arranque (de un solo uso) | No | No |
+| Desactivar la propia cuenta o una cuenta Director | No | No | No |
+| Borrar cuentas o registros de auditoría | No existe la operación; la base de datos lo rechaza | Igual | Igual |
+
 ## 5. Requisitos mínimos antes de habilitar producción
 
 - Validar esta matriz por operación, módulo y tipo de dato, especialmente decisiones, exportaciones y acceso a información económica.

@@ -2,7 +2,7 @@
 
 Sistema web interno de apoyo a la gestión administrativa, documental y académica de la Dirección de Carrera de Ingeniería en Sistemas (FICCT-UAGRM).
 
-**Estado:** Incremento 0 (esqueleto técnico reproducible). Todavía no hay funciones de negocio, cuentas ni inicio de sesión. La documentación funcional y técnica está en [docs/](docs/SDD_INDEX.md); empezar por [docs/SDD_INDEX.md](docs/SDD_INDEX.md).
+**Estado:** Incremento 1 (acceso, perfiles fijos y auditoría) en desarrollo sobre el esqueleto del Incremento 0. Hay inicio/cierre de sesión, administración de cuentas por el Director y bitácora de auditoría; todavía no hay módulos de negocio. La matriz de permisos y los tiempos de sesión son **valores iniciales revisables** (DEC-F-011, DEC-T-004), pendientes de validación de Dirección antes de producción. La documentación funcional y técnica está en [docs/](docs/SDD_INDEX.md); empezar por [docs/SDD_INDEX.md](docs/SDD_INDEX.md).
 
 ## Estructura
 
@@ -63,7 +63,45 @@ La API lee `../../.env` (la raíz del repositorio) cuando se ejecuta desde `apps
 
 **Si el puerto 5432 está ocupado o reservado** (frecuente en Windows o con un PostgreSQL ya instalado): en `.env` cambiar `POSTGRES_PORT` (por ejemplo, `5433`) y el puerto de `DB_URL` al mismo valor.
 
+**Si la API no arranca con `Connection to localhost:5433 refused`** (o el puerto que tenga `DB_URL`), la base de datos no está en ejecución: comprobar con `docker compose ps` y levantarla con `docker compose up -d --wait` (no borra datos). El contenedor tiene `restart: unless-stopped`, pero si se detiene a mano (Docker Desktop o `docker stop`) no vuelve a arrancar solo. También hace falta que Docker Desktop esté abierto.
+
 Detener la base de datos: `docker compose stop` (conserva datos) o `docker compose down -v` (borra el volumen de desarrollo).
+
+## Primera cuenta Director (procedimiento de arranque)
+
+No hay cuentas ni contraseñas predeterminadas. La primera cuenta Director se crea una sola vez con un comando que **no inicia el servidor web**; si ya existe una cuenta Director, el comando se niega. Las demás cuentas (Coordinación y Secretaría/Auxiliar) las crea el Director desde la aplicación.
+
+```bash
+# Con la base de datos en marcha, desde apps/api:
+./mvnw -q package -DskipTests
+java -jar target/api-0.0.1-SNAPSHOT.jar --arranque-director \
+  --ficct.arranque-director.usuario=director \
+  --ficct.arranque-director.nombre-completo="Nombre y apellido"
+```
+
+En Windows (PowerShell), desde `appspi`:
+
+```powershell
+.\mvnw.cmd -q package -DskipTests
+java -jar targetpi-0.0.1-SNAPSHOT.jar --arranque-director --ficct.arranque-director.usuario=director --ficct.arranque-director.nombre-completo="Nombre y apellido"
+```
+
+El comando pide la contraseña dos veces sin mostrarla (mínimo 12 caracteres, sin incluir el nombre de usuario). Ejecútelo en una terminal interactiva. Solo si no hay consola disponible (por ejemplo, en un contenedor) acepta la variable `FICCT_ARRANQUE_DIRECTOR_CONTRASENA`, que debe eliminarse inmediatamente después. La contraseña no se escribe en logs ni en la bitácora; el arranque queda auditado como `ARRANQUE_DIRECTOR`.
+
+Códigos de salida: `0` cuenta creada; `1` rechazada (ya existe un Director o la contraseña no cumple la política); `2` faltan datos o no hay forma de leer la contraseña.
+
+## Seguridad y sesiones (ADR-011)
+
+| Aspecto | Valor inicial (revisable) | Configuración |
+|---|---|---|
+| Inactividad máxima | 30 minutos | `FICCT_SESION_INACTIVIDAD` |
+| Duración máxima de una sesión | 8 horas | `FICCT_SESION_DURACION_MAXIMA` |
+| Cookie de sesión | `FICCT_SESION`, `HttpOnly`, `Secure`, `SameSite=Strict` | `SESSION_COOKIE_SECURE` (por defecto `true`) |
+| CSRF | Cookie `XSRF-TOKEN` + cabecera `X-XSRF-TOKEN` | — |
+| Contraseñas | BCrypt (coste 12) con prefijo `{bcrypt}`; mínimo 12 caracteres | `FICCT_CONTRASENA_COSTE_BCRYPT`, `FICCT_CONTRASENA_LONGITUD_MINIMA` |
+| Permisos por perfil | Matriz fija en `apps/api/.../seguridad/MatrizPermisos.java` | Cambio de código revisado (sin editor dinámico) |
+
+Los navegadores aceptan cookies `Secure` en `http://localhost`. Las sesiones se guardan en memoria del servidor: al reiniciar la API todas las personas deben volver a iniciar sesión.
 
 ## Validaciones
 

@@ -1,0 +1,113 @@
+package bo.edu.uagrm.ficct.api;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import bo.edu.uagrm.ficct.api.seguridad.Perfil;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Base de pruebas de integración contra PostgreSQL real (Testcontainers) con MockMvc. Usa datos
+ * ficticios generados en cada prueba; no hay cuentas ni contraseñas reales.
+ */
+@SpringBootTest(properties = "ficct.contrasena.coste-bcrypt=4")
+@AutoConfigureMockMvc
+@Import({TestcontainersConfiguration.class, RelojPruebaConfiguration.class})
+abstract class PruebaIntegracionApi {
+
+  /** Contraseña ficticia solo para pruebas. */
+  static final String CONTRASENA = "Prueba-ficticia-2026!";
+
+  @Autowired MockMvc mvc;
+  @Autowired JdbcTemplate jdbc;
+  @Autowired PasswordEncoder codificador;
+  @Autowired JsonMapper json;
+  @Autowired RelojAjustable reloj;
+
+  /** Inserta una cuenta de prueba directamente (sin pasar por la API) y devuelve su id. */
+  long crearUsuario(String nombreUsuario, Perfil perfil) {
+    return jdbc.queryForObject(
+        """
+        INSERT INTO usuarios (nombre_usuario, nombre_completo, perfil, hash_contrasena, activo, creado_en)
+        VALUES (?, ?, ?, ?, TRUE, now()) RETURNING id
+        """,
+        Long.class,
+        nombreUsuario,
+        "Persona ficticia " + nombreUsuario,
+        perfil.name(),
+        codificador.encode(CONTRASENA));
+  }
+
+  static String nombreUnico(String prefijo) {
+    return prefijo + "-" + UUID.randomUUID().toString().substring(0, 8);
+  }
+
+  String cuerpo(Map<String, ?> valores) {
+    return json.writeValueAsString(valores);
+  }
+
+  MvcResult intentarInicio(String nombreUsuario, String contrasena) throws Exception {
+    return mvc.perform(
+            post("/api/auth/login")
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(cuerpo(Map.of("nombreUsuario", nombreUsuario, "contrasena", contrasena))))
+        .andReturn();
+  }
+
+  /** Inicia sesión y devuelve la sesión creada por el servidor. */
+  MockHttpSession iniciarSesion(String nombreUsuario) throws Exception {
+    MvcResult resultado =
+        mvc.perform(
+                post("/api/auth/login")
+                    .with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        cuerpo(Map.of("nombreUsuario", nombreUsuario, "contrasena", CONTRASENA))))
+            .andExpect(status().isOk())
+            .andReturn();
+    return (MockHttpSession) resultado.getRequest().getSession(false);
+  }
+
+  MockHttpSession sesionDe(Perfil perfil) throws Exception {
+    String nombre = nombreUnico(perfil.name().toLowerCase());
+    crearUsuario(nombre, perfil);
+    return iniciarSesion(nombre);
+  }
+
+  List<Map<String, Object>> auditoriaDe(String accion, Object entidadOActorId) {
+    return jdbc.queryForList(
+        """
+        SELECT * FROM bitacora_auditoria
+        WHERE accion = ? AND (actor_id = ? OR entidad_id = ?)
+        ORDER BY id
+        """,
+        accion,
+        entidadOActorId instanceof Number n ? n.longValue() : null,
+        String.valueOf(entidadOActorId));
+  }
+
+  /** Concatena todas las columnas de la bitácora para comprobar que no contiene un texto. */
+  String bitacoraCompleta() {
+    return String.join(
+        "\n",
+        jdbc.queryForList(
+            "SELECT concat_ws('|', actor_nombre_usuario, accion, resultado, entidad, entidad_id,"
+                + " direccion_ip, detalle::text) FROM bitacora_auditoria",
+            String.class));
+  }
+}

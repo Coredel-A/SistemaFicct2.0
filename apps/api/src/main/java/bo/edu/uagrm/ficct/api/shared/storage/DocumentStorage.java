@@ -9,9 +9,9 @@ import java.util.Optional;
  * <p>Los archivos no se guardan en la base de datos; allí solo se guardan metadatos y la clave
  * devuelta por {@link #store}. El acceso a los archivos pasa siempre por el backend.
  *
- * <p>Incremento 0 solo define el contrato. La implementación (directorio local o volumen) se
- * conecta en el Incremento 2, cuando estén aprobados formatos, límites, retención y respaldo
- * (DEC-T-002, RNF-18). No hay implementación registrada todavía.
+ * <p>Desde el Incremento 2 la implementación es {@link AlmacenamientoLocal} (directorio local o
+ * volumen). Los formatos y límites de DEC-T-002 son propuestas revisables; retención, respaldos y
+ * restauración siguen pendientes y la carga está deshabilitada por defecto (RNF-18).
  */
 public interface DocumentStorage {
 

@@ -1,7 +1,7 @@
 # Estado y Backlog de Implementación
 
 **Última actualización:** 2026-12-07  
-**Estado global:** Incrementos 0 y 1 listos para desarrollo (el 1, validado en local y con commit; CI pendiente hasta el push). Incremento 2 (correspondencia y documentos) en curso.  
+**Estado global:** Incrementos 0 y 1 listos para desarrollo. Incremento 2 (correspondencia y documentos) listo para desarrollo con alcance parcial: validado en local y con commit; CI pendiente hasta el push; las partes que dependen de decisiones pendientes están bloqueadas (ver §3 y la sesión del Incremento 2).  
 **Plan:** [IMPLEMENTATION_ROADMAP.md](./IMPLEMENTATION_ROADMAP.md)  
 **Catálogo funcional:** [MODULE_CATALOG.md](../MODULE_CATALOG.md)  
 **Fuente de requisitos:** [ESPECIFICACION_CONSOLIDADA_SISTEMA.md](../ESPECIFICACION_CONSOLIDADA_SISTEMA.md)
@@ -37,12 +37,12 @@ Las casillas `[X]` en la sección documental significan que existe el documento;
 
 ### C. Implementar primer flujo de extremo a extremo
 
-- [ ] Completar ficha FEAT-CORR-001 con campos obligatorios, permisos, datos de archivo y destinatarios de alertas.
-- [ ] Implementar registro de correspondencia recibida/emitida.
-- [ ] Implementar asociación y lectura autorizada de adjuntos.
-- [ ] Implementar historial de actuaciones y respuesta externa.
-- [ ] Implementar fecha de seguimiento individual; sin plazo general ni reiterativa automática.
-- [ ] Probar autorización backend, errores, persistencia e historial con datos ficticios.
+- [ ] Completar ficha FEAT-CORR-001 con campos obligatorios, permisos, datos de archivo y destinatarios de alertas. *Sigue pendiente; el Incremento 2 no fija esos valores.*
+- [X] Implementar registro de correspondencia recibida/emitida.
+- [X] Implementar asociación y lectura autorizada de adjuntos (a un oficio; la vinculación a expediente espera esa entidad).
+- [X] Implementar historial de actuaciones y respuesta externa.
+- [X] Implementar fecha de seguimiento individual; sin plazo general ni reiterativa automática.
+- [X] Probar autorización backend, errores, persistencia e historial con datos ficticios.
 
 **Criterio para declarar el primer flujo listo:** usuarios autorizados pueden registrar, adjuntar, consultar y dar seguimiento; usuarios no autorizados son rechazados; respuestas externas quedan diferenciadas; pruebas automatizadas disponibles pasan.
 
@@ -52,7 +52,7 @@ Las casillas `[X]` en la sección documental significan que existe el documento;
 |---|---|---|
 | 0 | Decisiones de arranque y esqueleto reproducible | Listo (2026-12-07): validado en local y en CI |
 | 1 | MOD-01 acceso, permisos iniciales y auditoría | Listo para desarrollo (2026-12-07): criterios del roadmap verificados en local y commit creado; CI pendiente hasta el push; validación de Dirección requerida antes de producción |
-| 2 | MOD-02 correspondencia y MOD-03 documentos | Pendiente |
+| 2 | MOD-02 correspondencia y MOD-03 documentos | Listo para desarrollo con alcance parcial (2026-12-07): criterios del roadmap verificados en local y commit creado; CI pendiente hasta el push. Bloqueado por decisiones: edición/anulación de metadatos, estados, campos obligatorios, destinatarios de alertas, vinculación a expediente, y carga en producción (retención, respaldos y prueba de restauración) |
 | 3 | MOD-04 trámites estudiantiles y MOD-05 casos especiales | Pendiente |
 | 4 | MOD-06 planificación, MOD-07 mesas/cursos, MOD-08 migraciones y MOD-09 cobertura docente | Pendiente |
 | 5 | MOD-10 postulantes, MOD-11 POA y MOD-12 memoria institucional | Pendiente |
@@ -157,3 +157,16 @@ No usar “Listo” para un módulo completo si hay criterios bloqueantes o deci
 - Criterios del roadmap: cada acción protegida probada con perfil permitido y no permitido; ninguna cuenta operativa administra permisos; la auditoría conserva cambios críticos y no se puede alterar; errores de sesión/permisos con código y mensaje claros. El criterio de CV completo/POA económico no aplica todavía (no existen esas operaciones; se aplicará al implementarlas).
 - `.vscode/tasks.json` (tarea local para el arranque del Director) queda fuera del repositorio: `.vscode/` está en `.gitignore`.
 - **Estado de salida:** `Listo` para desarrollo. Pendiente fuera del criterio de salida: CI tras el push y validación de Dirección (DEC-F-011, DEC-T-004) antes de producción.
+
+### Sesión 2026-12-07 — Incremento 2: correspondencia y documentos
+
+- **Alcance (FEAT-CORR-001; RF-05–RF-08, RF-24; CU-06–CU-08):** registro y consulta de oficios recibidos/emitidos; adjuntos vinculados al oficio mediante `DocumentStorage` (`AlmacenamientoLocal`); historial de actuaciones; respuesta externa diferenciada (origen externo, evidencia opcional, relación opcional con el oficio de respuesta); reiterativa registrada como oficio emitido relacionado con el original (`REITERATIVA_DE`) y no enviada; relaciones entre oficios; fecha de seguimiento individual con alerta interna; búsqueda estructurada básica paginada. Migración `V2__correspondencia_y_adjuntos.sql`.
+- **Permisos:** `CONSULTAR_CORRESPONDENCIA` y `REGISTRAR_CORRESPONDENCIA` para los tres perfiles, según la fila "Correspondencia y documentos" de la matriz inicial (§3 y §4.1 de `05_USER_ROLES_AND_PERMISSIONS.md`). La API autoriza cada operación (filtro de rutas y `@PreAuthorize`).
+- **Archivos (DEC-T-002, valores revisables):** formatos y límites iniciales; validación por contenido (firmas, estructura ZIP de OOXML/ODF, texto para CSV); rechazo de ejecutables, scripts, comprimidos, macros, documentos protegidos y extensiones que no coinciden; 25 MiB por archivo y 100 MiB por oficio; SHA-256; descarga solo por la API, como adjunto, con `no-store` y auditada. **Carga deshabilitada por defecto** (`FICCT_ADJUNTOS_CARGA_HABILITADA=false`); el `.env` local de desarrollo la habilita.
+- **Integridad:** correspondencia, historial, adjuntos y relaciones no se borran; historial, adjuntos y relaciones son de solo inserción y los metadatos del oficio no se modifican (disparadores en PostgreSQL). Cada operación queda en la auditoría del Incremento 1.
+- **Bloqueado o no implementado por decisiones pendientes:** edición/anulación de metadatos (reglas de corrección); vocabulario de estados (DEC-F-015, DEC-F-022, DEC-T-005), por lo que solo se derivan hechos (respuesta registrada, seguimiento alcanzado); campos obligatorios por tipo (solo `tipo` es obligatorio); destinatarios de alertas (la alerta es visible para quien consulta, sin notificaciones); vinculación a expediente (la entidad aún no existe); clasificación de documentos sensibles; carga en producción mientras falten retención, respaldos y prueba de restauración. No hay correlativos oficiales ni plazos generales.
+- **Corrección durante la sesión:** la ruta de almacenamiento se recibía como `Path` y Spring rechazaba el valor por defecto relativo (`../../storage/documentos`), lo que impedía iniciar el contexto fuera de las pruebas que fijan otra ruta. Se recibe como texto y se convierte con `Path.of`. También se corrigió un carácter de control en el README (`appspi` en la sección de PowerShell).
+- **Validaciones ejecutadas:** `mvnw -B verify` → 119 pruebas, 0 fallos, 0 errores (Spotless incluido); 59 nuevas: `ValidadorContenidoTests` (30), `CorrespondenciaTests` (18), `AdjuntosTests` (10) y `AdjuntosDeshabilitadosTests` (1). Cubren permisos, persistencia, adjuntos, errores y relaciones. Web: `lint`, `format:check`, `typecheck`, `test` (23 pruebas, 11 nuevas) y `build` con salida 0.
+- **Navegador (Chrome, entorno local con datos ficticios `[PRUEBA]`):** a 1440 px, registro con seguimiento vencido y alerta visible; PDF adjuntado y descargado (200, `attachment`, `no-store`); archivo falso rechazado con 415; actuación; reiterativa relacionada; respuesta externa que retira la alerta; búsqueda por texto. A 1440 y 390 px, sin desbordamiento horizontal. La migración V2 se aplicó a la base de desarrollo al reiniciar la API.
+- **No verificado:** CI (pendiente del push); respaldo y restauración del directorio de documentos; lector de pantalla real; Safari/Firefox; archivos reales de la institución.
+- **Estado de salida:** `Listo` para desarrollo con alcance parcial. Antes de producción: decisiones bloqueantes listadas arriba, validación de la matriz (DEC-F-011) y política de archivos (DEC-T-002).

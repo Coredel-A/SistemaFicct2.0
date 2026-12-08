@@ -5,6 +5,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import bo.edu.uagrm.ficct.api.seguridad.Perfil;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -16,6 +20,8 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.json.JsonMapper;
@@ -24,10 +30,34 @@ import tools.jackson.databind.json.JsonMapper;
  * Base de pruebas de integración contra PostgreSQL real (Testcontainers) con MockMvc. Usa datos
  * ficticios generados en cada prueba; no hay cuentas ni contraseñas reales.
  */
-@SpringBootTest(properties = "ficct.contrasena.coste-bcrypt=4")
+@SpringBootTest(
+    properties = {
+      "ficct.contrasena.coste-bcrypt=4",
+      // Adjuntos: carga habilitada y límites pequeños para probar los rechazos sin archivos
+      // grandes.
+      "ficct.adjuntos.carga-habilitada=true",
+      "ficct.adjuntos.tamano-maximo=64KB",
+      "ficct.adjuntos.total-maximo-por-registro=160KB"
+    })
 @AutoConfigureMockMvc
 @Import({TestcontainersConfiguration.class, RelojPruebaConfiguration.class})
 abstract class PruebaIntegracionApi {
+
+  /** Directorio de almacenamiento de adjuntos propio de la ejecución de pruebas. */
+  static final Path ALMACENAMIENTO;
+
+  static {
+    try {
+      ALMACENAMIENTO = Files.createTempDirectory("ficct-pruebas-almacenamiento-");
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+  }
+
+  @DynamicPropertySource
+  static void almacenamiento(DynamicPropertyRegistry registro) {
+    registro.add("ficct.almacenamiento.directorio", ALMACENAMIENTO::toString);
+  }
 
   /** Contraseña ficticia solo para pruebas. */
   static final String CONTRASENA = "Prueba-ficticia-2026!";

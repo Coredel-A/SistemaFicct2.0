@@ -66,7 +66,7 @@ async function obtenerTokenCsrf(renovar = false): Promise<string> {
   return decodeURIComponent(token);
 }
 
-type Metodo = 'GET' | 'POST';
+type Metodo = 'GET' | 'POST' | 'PUT';
 
 interface Opciones {
   metodo?: Metodo;
@@ -78,7 +78,9 @@ export async function solicitar<T>(ruta: string, opciones: Opciones = {}): Promi
 
   const enviar = async (renovarCsrf: boolean): Promise<Response> => {
     const cabeceras: Record<string, string> = { Accept: 'application/json' };
-    if (opciones.cuerpo !== undefined) {
+    const esFormulario = opciones.cuerpo instanceof FormData;
+    // Con FormData el navegador fija Content-Type (multipart con su separador).
+    if (opciones.cuerpo !== undefined && !esFormulario) {
       cabeceras['Content-Type'] = 'application/json';
     }
     if (metodo !== 'GET') {
@@ -88,7 +90,12 @@ export async function solicitar<T>(ruta: string, opciones: Opciones = {}): Promi
       return await fetch(ruta, {
         method: metodo,
         headers: cabeceras,
-        body: opciones.cuerpo === undefined ? undefined : JSON.stringify(opciones.cuerpo),
+        body:
+          opciones.cuerpo === undefined
+            ? undefined
+            : esFormulario
+              ? (opciones.cuerpo as FormData)
+              : JSON.stringify(opciones.cuerpo),
         credentials: 'same-origin',
       });
     } catch {

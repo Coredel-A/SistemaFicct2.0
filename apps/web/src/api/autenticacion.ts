@@ -1,7 +1,11 @@
 import { ErrorApi, solicitar } from './cliente.ts';
 
 export type Perfil = 'DIRECTOR' | 'COORDINACION' | 'SECRETARIA';
-export type Permiso = 'CONSULTAR_SESION_PROPIA' | 'ADMINISTRAR_CUENTAS';
+export type Permiso =
+  | 'CONSULTAR_SESION_PROPIA'
+  | 'ADMINISTRAR_CUENTAS'
+  | 'CONSULTAR_CORRESPONDENCIA'
+  | 'REGISTRAR_CORRESPONDENCIA';
 
 export interface Sesion {
   id: number;

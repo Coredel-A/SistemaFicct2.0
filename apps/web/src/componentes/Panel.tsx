@@ -1,7 +1,10 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { cerrarSesion, tienePermiso, type Sesion } from '../api/autenticacion.ts';
 import { ErrorApi } from '../api/cliente.ts';
+import { alertasCorrespondencia, type ResumenCorrespondencia } from '../api/correspondencia.ts';
+import { fecha } from '../formato.ts';
 import AdministracionCuentas from './AdministracionCuentas.tsx';
+import ModuloCorrespondencia from './correspondencia/ModuloCorrespondencia.tsx';
 
 interface Props {
   sesion: Sesion;
@@ -11,13 +14,18 @@ interface Props {
   onSesionTerminada: (error: ErrorApi) => void;
 }
 
+type Seccion = 'inicio' | 'correspondencia' | 'cuentas';
+
 const HORA = new Intl.DateTimeFormat('es-BO', {
   hour: '2-digit',
   minute: '2-digit',
   hourCycle: 'h23',
 });
 
-/** Vista de la sesión iniciada. Las acciones visibles dependen de los permisos de la sesión. */
+/**
+ * Vista de la sesión iniciada. Las secciones visibles dependen de los permisos de la sesión; la API
+ * vuelve a autorizar cada operación.
+ */
 export default function Panel({
   sesion,
   estadoApi,
@@ -25,6 +33,11 @@ export default function Panel({
   onSesionTerminada,
 }: Readonly<Props>) {
   const [cerrando, setCerrando] = useState(false);
+  const [seccion, setSeccion] = useState<Seccion>('inicio');
+  const [abrirOficio, setAbrirOficio] = useState<number>();
+  const puedeConsultar = tienePermiso(sesion, 'CONSULTAR_CORRESPONDENCIA');
+  const puedeRegistrar = tienePermiso(sesion, 'REGISTRAR_CORRESPONDENCIA');
+  const administraCuentas = tienePermiso(sesion, 'ADMINISTRAR_CUENTAS');
   const minutosInactividad = Math.round(sesion.inactividadMaximaSegundos / 60);
   const expira = new Date(sesion.expiraComoMaximoEn);
 
@@ -38,6 +51,17 @@ export default function Panel({
       onSesionCerrada();
     }
   }
+
+  function ir(destino: Seccion, oficio?: number) {
+    setAbrirOficio(oficio);
+    setSeccion(destino);
+  }
+
+  const secciones: { id: Seccion; etiqueta: string; visible: boolean }[] = [
+    { id: 'inicio', etiqueta: 'Inicio', visible: true },
+    { id: 'correspondencia', etiqueta: 'Correspondencia', visible: puedeConsultar },
+    { id: 'cuentas', etiqueta: 'Cuentas', visible: administraCuentas },
+  ];
 
   return (
     <div className="pagina">
@@ -68,29 +92,134 @@ export default function Panel({
             </section>
           </div>
         </div>
+        <nav className="navegacion" aria-label="Secciones">
+          <ul className="navegacion__lista">
+            {secciones
+              .filter((s) => s.visible)
+              .map((s) => (
+                <li key={s.id}>
+                  <button
+                    type="button"
+                    className="navegacion__enlace"
+                    aria-current={seccion === s.id ? 'page' : undefined}
+                    onClick={() => ir(s.id)}
+                  >
+                    {s.etiqueta}
+                  </button>
+                </li>
+              ))}
+          </ul>
+        </nav>
       </header>
 
       <main id="contenido" className="contenido" tabIndex={-1}>
-        <div className="encabezado-pagina">
-          <h1>Inicio</h1>
-          <p className="nota">
-            Por seguridad, la sesión se cierra tras {minutosInactividad} minutos sin actividad
-            {Number.isNaN(expira.getTime()) ? '' : ` y, como máximo, a las ${HORA.format(expira)}`}.
-          </p>
-        </div>
-
-        {tienePermiso(sesion, 'ADMINISTRAR_CUENTAS') ? (
+        {seccion === 'inicio' && (
+          <>
+            <div className="encabezado-pagina">
+              <h1>Inicio</h1>
+              <p className="nota">
+                Por seguridad, la sesión se cierra tras {minutosInactividad} minutos sin actividad
+                {Number.isNaN(expira.getTime())
+                  ? ''
+                  : ` y, como máximo, a las ${HORA.format(expira)}`}
+                .
+              </p>
+            </div>
+            {puedeConsultar ? (
+              <ResumenAlertas
+                onAbrir={(id) => ir('correspondencia', id)}
+                onVerCorrespondencia={() => ir('correspondencia')}
+                onSesionTerminada={onSesionTerminada}
+              />
+            ) : (
+              <section className="tarjeta tarjeta--vacia" aria-labelledby="titulo-perfil">
+                <h2 id="titulo-perfil">Perfil {sesion.perfilDescripcion}</h2>
+                <p>Su sesión está activa. No tiene secciones habilitadas por ahora.</p>
+              </section>
+            )}
+          </>
+        )}
+        {seccion === 'correspondencia' && puedeConsultar && (
+          <ModuloCorrespondencia
+            key={abrirOficio ?? 'lista'}
+            puedeRegistrar={puedeRegistrar}
+            abrirId={abrirOficio}
+            onSesionTerminada={onSesionTerminada}
+          />
+        )}
+        {seccion === 'cuentas' && administraCuentas && (
           <AdministracionCuentas sesion={sesion} onSesionTerminada={onSesionTerminada} />
-        ) : (
-          <section className="tarjeta tarjeta--vacia" aria-labelledby="titulo-perfil">
-            <h2 id="titulo-perfil">Perfil {sesion.perfilDescripcion}</h2>
-            <p>
-              Su sesión está activa. Las funciones de su perfil se habilitarán en los próximos
-              incrementos.
-            </p>
-          </section>
         )}
       </main>
     </div>
+  );
+}
+
+/** Alertas internas: oficios con fecha de seguimiento alcanzada y sin respuesta (RF-08). */
+function ResumenAlertas({
+  onAbrir,
+  onVerCorrespondencia,
+  onSesionTerminada,
+}: Readonly<{
+  onAbrir: (id: number) => void;
+  onVerCorrespondencia: () => void;
+  onSesionTerminada: (error: ErrorApi) => void;
+}>) {
+  const [alertas, setAlertas] = useState<ResumenCorrespondencia[]>();
+  const [error, setError] = useState<string>();
+
+  useEffect(() => {
+    let vigente = true;
+    alertasCorrespondencia()
+      .then((lista) => {
+        if (vigente) setAlertas(lista);
+      })
+      .catch((e: unknown) => {
+        if (!vigente) return;
+        if (e instanceof ErrorApi && e.esSesionTerminada) onSesionTerminada(e);
+        else setError(e instanceof ErrorApi ? e.message : 'No se pudieron cargar las alertas.');
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [onSesionTerminada]);
+
+  return (
+    <section className="tarjeta" aria-labelledby="titulo-resumen-alertas">
+      <div className="seccion__encabezado seccion__encabezado--acciones">
+        <h2 id="titulo-resumen-alertas">Seguimiento de correspondencia</h2>
+        <button type="button" className="boton boton--secundario" onClick={onVerCorrespondencia}>
+          Ir a correspondencia
+        </button>
+      </div>
+      {error && (
+        <p role="alert" className="mensaje mensaje--error">
+          {error}
+        </p>
+      )}
+      {!error && alertas === undefined && <p className="nota">Cargando alertas…</p>}
+      {alertas?.length === 0 && (
+        <p className="nota">No hay oficios con fecha de seguimiento alcanzada sin respuesta.</p>
+      )}
+      {alertas && alertas.length > 0 && (
+        <>
+          <p className="mensaje mensaje--aviso">
+            {alertas.length === 1
+              ? 'Hay 1 oficio con fecha de seguimiento alcanzada y sin respuesta registrada.'
+              : `Hay ${alertas.length} oficios con fecha de seguimiento alcanzada y sin respuesta registrada.`}
+          </p>
+          <ul className="lista-alertas">
+            {alertas.slice(0, 8).map((a) => (
+              <li key={a.id}>
+                <button type="button" className="enlace" onClick={() => onAbrir(a.id)}>
+                  N.º {a.id} · {a.asunto ?? a.referenciaExterna ?? 'Sin asunto'}
+                </button>{' '}
+                <span className="nota nota--pequena">seguimiento: {fecha(a.fechaSeguimiento)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
   );
 }

@@ -69,6 +69,12 @@ Base provisional de desarrollo, no política institucional definitiva. La matriz
 | Crear cuentas Director | Solo mediante el procedimiento de arranque (de un solo uso) | No | No |
 | Desactivar la propia cuenta o una cuenta Director | No | No | No |
 | Borrar cuentas o registros de auditoría | No existe la operación; la base de datos lo rechaza | Igual | Igual |
+| Consultar y buscar correspondencia, su historial y alertas; descargar adjuntos (Incremento 2) | Sí | Sí | Sí |
+| Registrar oficios, actuaciones, respuestas externas, reiterativas y relaciones; cambiar la fecha de seguimiento; adjuntar documentos (Incremento 2) | Sí | Sí | Sí |
+| Modificar metadatos o anular correspondencia | No implementado: reglas de corrección pendientes (FEAT-CORR-001); la base de datos lo rechaza | Igual | Igual |
+| Borrar correspondencia, historial, adjuntos o relaciones | No existe la operación; la base de datos lo rechaza | Igual | Igual |
+
+Las filas del Incremento 2 aplican la fila "Correspondencia y documentos" de la §3 (permisos `CONSULTAR_CORRESPONDENCIA` y `REGISTRAR_CORRESPONDENCIA`). La parte "modificar" de esa fila queda sin implementar hasta definir qué se corrige, quién lo aprueba y cómo se conserva la versión anterior.
 
 ## 5. Requisitos mínimos antes de habilitar producción
 

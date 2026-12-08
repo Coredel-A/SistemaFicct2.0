@@ -21,11 +21,20 @@ public final class MatrizPermisos {
   private static final Map<Perfil, Set<Permiso>> MATRIZ = new EnumMap<>(Perfil.class);
 
   static {
-    MATRIZ.put(
-        Perfil.DIRECTOR,
-        Set.copyOf(EnumSet.of(Permiso.CONSULTAR_SESION_PROPIA, Permiso.ADMINISTRAR_CUENTAS)));
-    MATRIZ.put(Perfil.COORDINACION, Set.of(Permiso.CONSULTAR_SESION_PROPIA));
-    MATRIZ.put(Perfil.SECRETARIA, Set.of(Permiso.CONSULTAR_SESION_PROPIA));
+    // "Correspondencia y documentos" (05_USER_ROLES_AND_PERMISSIONS §3): los tres perfiles
+    // consultan, registran y dan seguimiento. Sin clasificación de documentos sensibles todavía.
+    Set<Permiso> correspondencia =
+        EnumSet.of(Permiso.CONSULTAR_CORRESPONDENCIA, Permiso.REGISTRAR_CORRESPONDENCIA);
+
+    EnumSet<Permiso> director =
+        EnumSet.of(Permiso.CONSULTAR_SESION_PROPIA, Permiso.ADMINISTRAR_CUENTAS);
+    director.addAll(correspondencia);
+    MATRIZ.put(Perfil.DIRECTOR, Set.copyOf(director));
+
+    EnumSet<Permiso> operativo = EnumSet.of(Permiso.CONSULTAR_SESION_PROPIA);
+    operativo.addAll(correspondencia);
+    MATRIZ.put(Perfil.COORDINACION, Set.copyOf(operativo));
+    MATRIZ.put(Perfil.SECRETARIA, Set.copyOf(operativo));
   }
 
   /**

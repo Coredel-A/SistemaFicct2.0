@@ -103,6 +103,24 @@ Códigos de salida: `0` cuenta creada; `1` rechazada (ya existe un Director o la
 
 Los navegadores aceptan cookies `Secure` en `http://localhost`. Las sesiones se guardan en memoria del servidor: al reiniciar la API todas las personas deben volver a iniciar sesión.
 
+## Correspondencia y documentos adjuntos (Incremento 2)
+
+Sección **Correspondencia** del cliente web y API `/api/correspondencia` (FEAT-CORR-001): registro y consulta de oficios recibidos y emitidos, historial de actuaciones, respuesta externa, reiterativa relacionada con el original, relaciones entre oficios, fecha de seguimiento individual con alerta interna (sin envíos) y búsqueda por texto, tipo, fechas de registro, seguimiento vencido o falta de respuesta.
+
+Adjuntos (DEC-T-002, propuesta revisable):
+
+| Aspecto | Valor inicial (revisable) | Configuración |
+|---|---|---|
+| Carga de documentos | **Deshabilitada por defecto.** No habilitar en producción hasta aprobar retención y respaldos | `FICCT_ADJUNTOS_CARGA_HABILITADA` (`.env.example` la activa solo para desarrollo) |
+| Formatos | PDF, DOCX, ODT, XLSX, ODS, CSV, JPG/JPEG, PNG, TIF/TIFF; se valida el contenido real, no solo la extensión | Código (`documentos/FormatoDocumento.java`) |
+| Rechazos | Ejecutables, scripts, comprimidos, documentos con macros o protegidos con contraseña, extensión que no coincide | — |
+| Tamaño | 25 MiB por archivo; 100 MiB por oficio | `FICCT_ADJUNTOS_TAMANO_MAXIMO`, `FICCT_ADJUNTOS_TOTAL_MAXIMO_POR_REGISTRO` (el límite multipart de Spring es 26 MB: si se sube el máximo, ajustar también `spring.servlet.multipart.*`) |
+| Almacenamiento | Directorio local fuera de la base de datos, con nombre interno aleatorio; la base guarda metadatos y SHA-256 | `FICCT_ALMACENAMIENTO_DIRECTORIO` (por defecto `storage/documentos` en la raíz, ignorado por Git) |
+| Descarga | Solo por la API, con sesión y permiso; siempre como archivo adjunto, auditada | — |
+| Zona horaria para "hoy" (alertas) | `America/La_Paz` | `FICCT_ZONA_HORARIA` |
+
+Nada se borra: los oficios, su historial, adjuntos y relaciones son de solo inserción (la base de datos lo impone). Los metadatos registrados no se editan mientras falten las reglas de corrección. Los respaldos del directorio de documentos y de la base no están automatizados en este repositorio.
+
 ## Validaciones
 
 Las mismas que ejecuta la CI:

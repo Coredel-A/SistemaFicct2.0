@@ -42,7 +42,7 @@ class AdjuntosTests extends PruebaIntegracionApi {
                     .session(sesion)
                     .with(csrf())
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content(cuerpo(Map.of("tipo", "RECIBIDA", "asunto", "Con adjuntos"))))
+                    .content(cuerpo(oficioMinimo("RECIBIDA", "Con adjuntos"))))
             .andExpect(status().isCreated())
             .andReturn()
             .getResponse()
@@ -122,8 +122,8 @@ class AdjuntosTests extends PruebaIntegracionApi {
         .andExpect(jsonPath("$.adjuntos[0].id").value(adjuntoId))
         .andExpect(jsonPath("$.historial[1].tipo").value("ADJUNTO_AGREGADO"))
         .andExpect(jsonPath("$.historial[1].adjuntoId").value(adjuntoId));
-    assertThat(auditoriaDe("ADJUNTO_AGREGADO", id)).hasSize(1);
-    assertThat(auditoriaDe("ADJUNTO_DESCARGADO", id)).hasSize(1);
+    assertThat(auditoriaDeCorrespondencia("ADJUNTO_AGREGADO", id)).hasSize(1);
+    assertThat(auditoriaDeCorrespondencia("ADJUNTO_DESCARGADO", id)).hasSize(1);
     // La bitácora no guarda el nombre del archivo ni su clave de almacenamiento.
     assertThat(bitacoraCompleta()).doesNotContain("ñandú").doesNotContain(clave);
   }
@@ -149,7 +149,7 @@ class AdjuntosTests extends PruebaIntegracionApi {
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.codigo").value("ARCHIVO_VACIO"));
 
-    assertThat(auditoriaDe("ADJUNTO_RECHAZADO", id)).hasSize(5);
+    assertThat(auditoriaDeCorrespondencia("ADJUNTO_RECHAZADO", id)).hasSize(5);
     assertThat(
             jdbc.queryForObject(
                 "SELECT count(*) FROM correspondencia_adjunto WHERE correspondencia_id = ?",

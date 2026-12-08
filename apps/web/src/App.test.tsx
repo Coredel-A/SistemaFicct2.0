@@ -47,6 +47,7 @@ function sesion(perfil: Perfil): Sesion {
     'CONSULTAR_SESION_PROPIA',
     'CONSULTAR_CORRESPONDENCIA',
     'REGISTRAR_CORRESPONDENCIA',
+    'CORREGIR_CORRESPONDENCIA',
   ];
   const permisos: Permiso[] = perfil === 'DIRECTOR' ? [...comunes, 'ADMINISTRAR_CUENTAS'] : comunes;
   return {
@@ -323,6 +324,9 @@ function resumen(id: number, extra: Record<string, unknown> = {}) {
     alertaSeguimiento: false,
     creadoEn: '2026-12-07T12:00:00Z',
     adjuntos: 0,
+    anulada: false,
+    responsable: null,
+    camposMinimosFaltantes: [],
     ...extra,
   };
 }
@@ -360,9 +364,14 @@ function detalle(id: number, extra: Record<string, unknown> = {}) {
         valorNuevo: null,
         registradoEn: '2026-12-07T12:00:00Z',
         registradoPor: PERSONA,
+        cambios: [],
       },
     ],
     relaciones: [],
+    version: 0,
+    responsable: null,
+    anulacion: null,
+    camposMinimosFaltantes: [],
     ...extra,
   };
 }
@@ -434,7 +443,7 @@ describe('Incremento 2: correspondencia', () => {
     });
   });
 
-  it('registra un oficio con token CSRF enviando solo los campos completados', async () => {
+  it('registra un oficio recibido con sus campos mínimos y token CSRF', async () => {
     const llamadas = simularApi({
       'GET /actuator/health': HEALTH_UP,
       'GET /api/auth/sesion': () => ({ status: 200, body: sesion('SECRETARIA') }),
@@ -450,14 +459,19 @@ describe('Incremento 2: correspondencia', () => {
     await usuario.click(await screen.findByRole('button', { name: 'Registrar oficio' }));
     const formulario = await screen.findByRole('form', { name: 'Registrar oficio' });
     await usuario.click(within(formulario).getByLabelText('Recibida'));
-    await usuario.type(within(formulario).getByLabelText('Asunto'), 'Asunto ficticio 11');
+    await usuario.type(within(formulario).getByLabelText(/^Asunto/), 'Asunto ficticio 11');
+    await usuario.type(within(formulario).getByLabelText(/^Fecha de recepción/), '2026-12-02');
+    await usuario.type(within(formulario).getByLabelText(/^Origen o remitente/), 'Unidad ficticia');
     await usuario.click(within(formulario).getByRole('button', { name: 'Registrar oficio' }));
 
     expect(await screen.findByRole('heading', { name: 'Asunto ficticio 11' })).toBeInTheDocument();
     const alta = llamadas.find((l) => l.clave === 'POST /api/correspondencia');
+    // Solo los campos completados; sin número oficial ni fecha de registro (la asigna el sistema).
     expect(JSON.parse(String(alta?.init?.body))).toEqual({
       tipo: 'RECIBIDA',
       asunto: 'Asunto ficticio 11',
+      fechaRecepcion: '2026-12-02',
+      remitente: 'Unidad ficticia',
     });
     expect(new Headers(alta?.init?.headers).get('X-XSRF-TOKEN')).toBe('token-de-prueba');
   });
@@ -482,14 +496,16 @@ describe('Incremento 2: correspondencia', () => {
     await usuario.click(await screen.findByRole('button', { name: 'Correspondencia' }));
     await usuario.click(await screen.findByRole('button', { name: 'Registrar oficio' }));
     const formulario = await screen.findByRole('form', { name: 'Registrar oficio' });
-    await usuario.type(within(formulario).getByLabelText('Asunto'), 'Asunto ficticio');
+    await usuario.type(within(formulario).getByLabelText(/^Asunto/), 'Asunto ficticio');
+    await usuario.type(within(formulario).getByLabelText(/^Fecha de recepción/), '2026-12-02');
+    await usuario.type(within(formulario).getByLabelText(/^Origen o remitente/), 'Unidad');
     await usuario.click(within(formulario).getByRole('button', { name: 'Registrar oficio' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Los datos enviados no son válidos.',
     );
     expect(screen.getByText(/el tamaño debe estar entre 0 y 500/)).toBeInTheDocument();
-    expect(within(formulario).getByLabelText('Asunto')).toHaveValue('Asunto ficticio');
+    expect(within(formulario).getByLabelText(/^Asunto/)).toHaveValue('Asunto ficticio');
   });
 
   it('registra una respuesta externa y la muestra en el historial', async () => {
@@ -701,7 +717,12 @@ describe('Incremento 2: correspondencia', () => {
     await usuario.click(await screen.findByRole('button', { name: 'Registrar reiterativa' }));
     const formulario = await screen.findByRole('form', { name: 'Reiterativa del oficio N.º 20' });
     expect(within(formulario).queryByText('Tipo')).toBeNull();
-    await usuario.type(within(formulario).getByLabelText('Asunto'), 'Reiteración ficticia');
+    await usuario.type(within(formulario).getByLabelText(/^Asunto/), 'Reiteración ficticia');
+    await usuario.type(within(formulario).getByLabelText(/^Fecha de emisión/), '2026-12-05');
+    await usuario.type(
+      within(formulario).getByLabelText(/^Destino o destinatario/),
+      'Unidad ficticia',
+    );
     await usuario.click(within(formulario).getByRole('button', { name: 'Registrar reiterativa' }));
 
     expect(
@@ -709,7 +730,11 @@ describe('Incremento 2: correspondencia', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Es reiterativa de')).toBeInTheDocument();
     const envio = llamadas.find((l) => l.clave === 'POST /api/correspondencia/20/reiterativas');
-    expect(JSON.parse(String(envio?.init?.body))).toEqual({ asunto: 'Reiteración ficticia' });
+    expect(JSON.parse(String(envio?.init?.body))).toEqual({
+      asunto: 'Reiteración ficticia',
+      fechaEmision: '2026-12-05',
+      destinatario: 'Unidad ficticia',
+    });
   });
 
   it('sin permiso de registro solo permite consultar', async () => {
@@ -736,6 +761,7 @@ describe('Incremento 2: correspondencia', () => {
     await usuario.click(await screen.findByRole('button', { name: 'Ver oficio 9' }));
     expect(await screen.findByRole('heading', { name: 'Historial' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Registrar reiterativa' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Corregir datos' })).toBeNull();
     expect(screen.queryByLabelText('Adjuntar documento')).toBeNull();
   });
 
@@ -752,5 +778,243 @@ describe('Incremento 2: correspondencia', () => {
     expect(await screen.findByText('Persona ficticia SECRETARIA')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Correspondencia' })).toBeNull();
     expect(screen.getByText(/No tiene secciones habilitadas/)).toBeInTheDocument();
+  });
+  // ---------- base provisional del 2026-12-08 (DEC-F-015) ----------
+
+  /** Rutas para abrir el detalle de un oficio desde la lista. */
+  function rutasDetalle(id: number, obtener: () => unknown, sesionActual = sesion('SECRETARIA')) {
+    return {
+      'GET /actuator/health': HEALTH_UP,
+      'GET /api/auth/sesion': () => ({ status: 200, body: sesionActual }),
+      'GET /api/correspondencia': () => ({
+        status: 200,
+        body: { elementos: [resumen(id)], pagina: 0, tamano: 20, total: 1 },
+      }),
+      [`GET /api/correspondencia/${id}`]: () => ({ status: 200, body: obtener() }),
+      'GET /api/correspondencia/configuracion': () => ({ status: 200, body: CONFIGURACION }),
+    } satisfies Record<string, Ruta>;
+  }
+
+  it('marca como obligatorios los campos mínimos según la dirección del oficio', async () => {
+    simularApi({
+      'GET /actuator/health': HEALTH_UP,
+      'GET /api/auth/sesion': () => ({ status: 200, body: sesion('SECRETARIA') }),
+      'GET /api/correspondencia': () => ({ status: 200, body: PAGINA_VACIA }),
+    });
+    const usuario = userEvent.setup();
+    render(<App />);
+
+    await usuario.click(await screen.findByRole('button', { name: 'Correspondencia' }));
+    await usuario.click(await screen.findByRole('button', { name: 'Registrar oficio' }));
+    const formulario = await screen.findByRole('form', { name: 'Registrar oficio' });
+    const f = within(formulario);
+    expect(f.getByLabelText(/^Asunto/)).toBeRequired();
+    expect(f.getByLabelText(/^Fecha de recepción/)).toBeRequired();
+    expect(f.getByLabelText(/^Origen o remitente/)).toBeRequired();
+    expect(f.getByLabelText(/^Destino o destinatario/)).not.toBeRequired();
+    // Número oficial opcional y sin campo para la fecha de registro.
+    expect(f.getByLabelText('Referencia o número del documento')).not.toBeRequired();
+    expect(f.queryByLabelText(/fecha de registro/i)).toBeNull();
+
+    await usuario.click(f.getByLabelText('Emitida'));
+    expect(f.getByLabelText(/^Fecha de emisión/)).toBeRequired();
+    expect(f.getByLabelText(/^Destino o destinatario/)).toBeRequired();
+    expect(f.queryByLabelText(/^Origen o remitente/)).toBeNull();
+  });
+
+  it('corrige datos enviando solo los cambios, con motivo y versión', async () => {
+    let actual = detalle(30, { version: 4 });
+    const llamadas = simularApi({
+      ...rutasDetalle(30, () => actual),
+      'POST /api/correspondencia/30/correcciones': () => {
+        actual = detalle(30, {
+          version: 5,
+          asunto: 'Asunto corregido',
+          historial: [
+            ...actual.historial,
+            {
+              ...actual.historial[0],
+              id: 2,
+              tipo: 'CORRECCION',
+              tipoEtiqueta: 'Corrección de datos',
+              descripcion: 'Error de transcripción',
+              cambios: [
+                {
+                  campo: 'asunto',
+                  etiqueta: 'Asunto',
+                  valorAnterior: 'Asunto ficticio 30',
+                  valorNuevo: 'Asunto corregido',
+                },
+              ],
+            },
+          ],
+        });
+        return { status: 200, body: actual };
+      },
+    });
+    const usuario = userEvent.setup();
+    render(<App />);
+
+    await usuario.click(await screen.findByRole('button', { name: 'Correspondencia' }));
+    await usuario.click(await screen.findByRole('button', { name: 'Ver oficio 30' }));
+    await usuario.click(await screen.findByRole('button', { name: 'Corregir datos' }));
+    const formulario = screen.getByRole('form', { name: 'Corregir datos' });
+    const guardar = within(formulario).getByRole('button', { name: 'Guardar corrección' });
+    expect(guardar).toBeDisabled();
+    const asunto = within(formulario).getByLabelText('Asunto');
+    await usuario.clear(asunto);
+    await usuario.type(asunto, 'Asunto corregido');
+    expect(guardar).toBeDisabled(); // falta el motivo
+    await usuario.type(
+      within(formulario).getByLabelText('Motivo de la corrección'),
+      'Error de transcripción',
+    );
+    await usuario.click(guardar);
+
+    expect(await screen.findByText('Corrección registrada.')).toBeInTheDocument();
+    expect(screen.getByText('Motivo: Error de transcripción')).toBeInTheDocument();
+    expect(screen.getByText('Asunto ficticio 30', { selector: 'del' })).toBeInTheDocument();
+    expect(screen.getByText('Asunto corregido', { selector: 'ins' })).toBeInTheDocument();
+    const envio = llamadas.find((l) => l.clave === 'POST /api/correspondencia/30/correcciones');
+    expect(JSON.parse(String(envio?.init?.body))).toEqual({
+      version: 4,
+      motivo: 'Error de transcripción',
+      cambios: { asunto: 'Asunto corregido' },
+    });
+    expect(new Headers(envio?.init?.headers).get('X-XSRF-TOKEN')).toBe('token-de-prueba');
+  });
+
+  it('sin permiso de anulación no se ofrece anular; con él pide motivo', async () => {
+    simularApi(rutasDetalle(31, () => detalle(31)));
+    const usuario = userEvent.setup();
+    const { unmount } = render(<App />);
+    await usuario.click(await screen.findByRole('button', { name: 'Correspondencia' }));
+    await usuario.click(await screen.findByRole('button', { name: 'Ver oficio 31' }));
+    expect(await screen.findByRole('button', { name: 'Corregir datos' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Anular registro' })).toBeNull();
+    unmount();
+
+    const conAnulacion: Sesion = {
+      ...sesion('DIRECTOR'),
+      permisos: [...sesion('DIRECTOR').permisos, 'ANULAR_CORRESPONDENCIA'],
+    };
+    const llamadas = simularApi({
+      ...rutasDetalle(31, () => detalle(31, { version: 2 }), conAnulacion),
+      'POST /api/correspondencia/31/anulacion': () => ({
+        status: 200,
+        body: detalle(31, {
+          version: 3,
+          anulacion: {
+            anuladaEn: '2026-12-08T13:00:00Z',
+            anuladaPor: PERSONA,
+            motivo: 'Registro duplicado',
+          },
+        }),
+      }),
+    });
+    render(<App />);
+    await usuario.click(await screen.findByRole('button', { name: 'Correspondencia' }));
+    await usuario.click(await screen.findByRole('button', { name: 'Ver oficio 31' }));
+    await usuario.click(await screen.findByRole('button', { name: 'Anular registro' }));
+    const formulario = screen.getByRole('form', { name: 'Anular registro' });
+    await usuario.type(
+      within(formulario).getByLabelText('Motivo de la anulación'),
+      'Registro duplicado',
+    );
+    await usuario.click(within(formulario).getByRole('button', { name: 'Anular registro' }));
+
+    expect(await screen.findByText('Registro anulado')).toBeInTheDocument();
+    const envio = llamadas.find((l) => l.clave === 'POST /api/correspondencia/31/anulacion');
+    expect(JSON.parse(String(envio?.init?.body))).toEqual({
+      version: 2,
+      motivo: 'Registro duplicado',
+    });
+  });
+
+  it('un registro anulado se muestra con su motivo y sin formularios de cambio', async () => {
+    simularApi(
+      rutasDetalle(32, () =>
+        detalle(32, {
+          anulacion: {
+            anuladaEn: '2026-12-08T13:00:00Z',
+            anuladaPor: PERSONA,
+            motivo: 'Registro duplicado',
+          },
+        }),
+      ),
+    );
+    const usuario = userEvent.setup();
+    render(<App />);
+    await usuario.click(await screen.findByRole('button', { name: 'Correspondencia' }));
+    await usuario.click(await screen.findByRole('button', { name: 'Ver oficio 32' }));
+
+    expect(await screen.findByText('Registro anulado')).toBeInTheDocument();
+    expect(screen.getByText(/Motivo: Registro duplicado/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Corregir datos' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Registrar reiterativa' })).toBeNull();
+    expect(screen.queryByRole('form', { name: 'Nueva actuación' })).toBeNull();
+    expect(screen.queryByLabelText('Adjuntar documento')).toBeNull();
+  });
+
+  it('un registro anterior incompleto se consulta con su indicador', async () => {
+    simularApi(
+      rutasDetalle(33, () =>
+        detalle(33, {
+          asunto: null,
+          remitente: null,
+          fechaRecepcion: null,
+          camposMinimosFaltantes: ['asunto', 'fechaRecepcion', 'remitente'],
+        }),
+      ),
+    );
+    const usuario = userEvent.setup();
+    render(<App />);
+    await usuario.click(await screen.findByRole('button', { name: 'Correspondencia' }));
+    await usuario.click(await screen.findByRole('button', { name: 'Ver oficio 33' }));
+
+    expect(
+      await screen.findByText(
+        /Datos mínimos incompletos: Asunto, Fecha de recepción, Origen o remitente/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Fecha de registro')).toBeInTheDocument();
+  });
+
+  it('la bandeja identifica los avisos asignados y puede mostrar solo esos', async () => {
+    const llamadas = simularApi({
+      'GET /actuator/health': HEALTH_UP,
+      'GET /api/auth/sesion': () => ({ status: 200, body: sesion('SECRETARIA') }),
+      'GET /api/correspondencia/alertas': () => ({
+        status: 200,
+        body: [
+          resumen(40, {
+            alertaSeguimiento: true,
+            fechaSeguimiento: '2026-12-01',
+            responsable: PERSONA,
+          }),
+          resumen(41, {
+            alertaSeguimiento: true,
+            fechaSeguimiento: '2026-12-01',
+            responsable: { id: 99, nombreCompleto: 'Otra persona ficticia' },
+          }),
+        ],
+      }),
+      'GET /api/correspondencia/alertas?asignadosAMi=true': () => ({
+        status: 200,
+        body: [resumen(40, { alertaSeguimiento: true, responsable: PERSONA })],
+      }),
+    });
+    const usuario = userEvent.setup();
+    render(<App />);
+
+    expect(await screen.findByText('Asignado a usted')).toBeInTheDocument();
+    expect(screen.getByText('Responsable: Otra persona ficticia')).toBeInTheDocument();
+    await usuario.click(screen.getByLabelText('Solo asignados a mí'));
+    await waitFor(() => expect(screen.queryByText(/Otra persona ficticia/)).toBeNull());
+    expect(
+      llamadas.some((l) => l.clave === 'GET /api/correspondencia/alertas?asignadosAMi=true'),
+    ).toBe(true);
+    // Solo consultas: la bandeja no envía comunicaciones.
+    expect(llamadas.every((l) => (l.init?.method ?? 'GET') === 'GET')).toBe(true);
   });
 });

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { ErrorApi } from '../../api/cliente.ts';
 import {
+  CAMPOS_MINIMOS,
   registrarCorrespondencia,
   registrarReiterativa,
   type DetalleCorrespondencia,
@@ -33,8 +34,8 @@ const VACIO: NuevaCorrespondencia = {
 };
 
 /**
- * Alta de un oficio (CU-05) o de una reiterativa (CU-07). Solo el tipo es obligatorio: los campos
- * obligatorios por tipo están pendientes de validación (FEAT-CORR-001).
+ * Alta de un oficio (CU-05) o de una reiterativa (CU-07). Marca los campos mínimos provisionales
+ * por dirección (DEC-F-015); la API los vuelve a exigir. La fecha de registro la asigna el sistema.
  */
 export default function FormularioCorrespondencia({
   reiterativaDe,
@@ -54,6 +55,17 @@ export default function FormularioCorrespondencia({
     value: datos[clave] ?? '',
     onChange: (e: { target: { value: string } }) => setDatos({ ...datos, [clave]: e.target.value }),
   });
+
+  const minimos = CAMPOS_MINIMOS[datos.tipo];
+  /** Propiedades de un campo mínimo: obligatorio y marcado en la etiqueta. */
+  const requerido = (clave: (typeof minimos)[number]) => ({ required: minimos.includes(clave) });
+  const marca = (clave: (typeof minimos)[number]) =>
+    minimos.includes(clave) ? (
+      <span className="campo__requerido" aria-hidden="true">
+        {' '}
+        (obligatorio)
+      </span>
+    ) : null;
 
   function cambiarTipo(tipo: TipoCorrespondencia) {
     // Las fechas de recepción/emisión solo corresponden a su tipo.
@@ -97,7 +109,7 @@ export default function FormularioCorrespondencia({
         <p className="nota">
           {esReiterativa
             ? 'Se registra como oficio emitido relacionado con el original. El sistema no la envía.'
-            : 'Por ahora solo el tipo es obligatorio: los campos obligatorios están pendientes de validación.'}
+            : 'Los campos marcados como obligatorios son un criterio provisional, sujeto a validación de Secretaría y Dirección. La fecha de registro la asigna el sistema.'}
         </p>
       </div>
 
@@ -126,15 +138,25 @@ export default function FormularioCorrespondencia({
           <div className="campo">
             <label htmlFor="c-referencia">Referencia o número del documento</label>
             <input id="c-referencia" maxLength={200} {...campo('referenciaExterna')} />
-            <p className="campo__ayuda">Tal como figura en el documento. No se genera un número.</p>
+            <p className="campo__ayuda">
+              Opcional. Tal como figura en el documento; no se genera un número.
+            </p>
           </div>
           <div className="campo">
             <label htmlFor="c-fecha-documento">Fecha del documento</label>
-            <input id="c-fecha-documento" type="date" {...campo('fechaDocumento')} />
+            <input
+              id="c-fecha-documento"
+              type="date"
+              aria-describedby="ayuda-fecha-documento"
+              {...campo('fechaDocumento')}
+            />
+            <p id="ayuda-fecha-documento" className="campo__ayuda">
+              La que figura en el documento; es distinta de la fecha de registro.
+            </p>
           </div>
           <div className="campo campo--completo">
-            <label htmlFor="c-asunto">Asunto</label>
-            <input id="c-asunto" maxLength={500} {...campo('asunto')} />
+            <label htmlFor="c-asunto">Asunto{marca('asunto')}</label>
+            <input id="c-asunto" maxLength={500} {...requerido('asunto')} {...campo('asunto')} />
           </div>
           <div className="campo campo--completo">
             <label htmlFor="c-resumen">Resumen</label>
@@ -142,13 +164,23 @@ export default function FormularioCorrespondencia({
           </div>
           {datos.tipo === 'RECIBIDA' && (
             <div className="campo">
-              <label htmlFor="c-remitente">Remitente</label>
-              <input id="c-remitente" maxLength={300} {...campo('remitente')} />
+              <label htmlFor="c-remitente">Origen o remitente{marca('remitente')}</label>
+              <input
+                id="c-remitente"
+                maxLength={300}
+                {...requerido('remitente')}
+                {...campo('remitente')}
+              />
             </div>
           )}
           <div className="campo">
-            <label htmlFor="c-destinatario">Destinatario</label>
-            <input id="c-destinatario" maxLength={300} {...campo('destinatario')} />
+            <label htmlFor="c-destinatario">Destino o destinatario{marca('destinatario')}</label>
+            <input
+              id="c-destinatario"
+              maxLength={300}
+              {...requerido('destinatario')}
+              {...campo('destinatario')}
+            />
           </div>
           <div className="campo">
             <label htmlFor="c-unidad">Unidad relacionada</label>
@@ -156,13 +188,23 @@ export default function FormularioCorrespondencia({
           </div>
           {datos.tipo === 'RECIBIDA' ? (
             <div className="campo">
-              <label htmlFor="c-fecha-recepcion">Fecha de recepción</label>
-              <input id="c-fecha-recepcion" type="date" {...campo('fechaRecepcion')} />
+              <label htmlFor="c-fecha-recepcion">Fecha de recepción{marca('fechaRecepcion')}</label>
+              <input
+                id="c-fecha-recepcion"
+                type="date"
+                {...requerido('fechaRecepcion')}
+                {...campo('fechaRecepcion')}
+              />
             </div>
           ) : (
             <div className="campo">
-              <label htmlFor="c-fecha-emision">Fecha de emisión</label>
-              <input id="c-fecha-emision" type="date" {...campo('fechaEmision')} />
+              <label htmlFor="c-fecha-emision">Fecha de emisión{marca('fechaEmision')}</label>
+              <input
+                id="c-fecha-emision"
+                type="date"
+                {...requerido('fechaEmision')}
+                {...campo('fechaEmision')}
+              />
             </div>
           )}
           <div className="campo">

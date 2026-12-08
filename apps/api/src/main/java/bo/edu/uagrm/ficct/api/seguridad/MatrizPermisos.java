@@ -22,9 +22,15 @@ public final class MatrizPermisos {
 
   static {
     // "Correspondencia y documentos" (05_USER_ROLES_AND_PERMISSIONS §3): los tres perfiles
-    // consultan, registran y dan seguimiento. Sin clasificación de documentos sensibles todavía.
+    // consultan, registran, modifican (Secretaría: "modificar metadatos") y dan seguimiento. La
+    // modificación se aplica como corrección trazable. La anulación no figura en la matriz: ningún
+    // perfil tiene ANULAR_CORRESPONDENCIA hasta que se valide. Sin clasificación de documentos
+    // sensibles todavía.
     Set<Permiso> correspondencia =
-        EnumSet.of(Permiso.CONSULTAR_CORRESPONDENCIA, Permiso.REGISTRAR_CORRESPONDENCIA);
+        EnumSet.of(
+            Permiso.CONSULTAR_CORRESPONDENCIA,
+            Permiso.REGISTRAR_CORRESPONDENCIA,
+            Permiso.CORREGIR_CORRESPONDENCIA);
 
     EnumSet<Permiso> director =
         EnumSet.of(Permiso.CONSULTAR_SESION_PROPIA, Permiso.ADMINISTRAR_CUENTAS);

@@ -9,7 +9,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import bo.edu.uagrm.ficct.api.seguridad.Perfil;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
@@ -32,7 +31,7 @@ class AdjuntosDeshabilitadosTests extends PruebaIntegracionApi {
                     .session(sesion)
                     .with(csrf())
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content(cuerpo(Map.of("tipo", "RECIBIDA"))))
+                    .content(cuerpo(oficioMinimo("RECIBIDA", "Sin carga"))))
             .andExpect(status().isCreated())
             .andReturn()
             .getResponse()

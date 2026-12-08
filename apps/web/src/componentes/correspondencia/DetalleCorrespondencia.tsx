@@ -2,13 +2,18 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import type { ErrorApi } from '../../api/cliente.ts';
 import {
   actualizarSeguimiento,
+  anularCorrespondencia,
+  CAMPOS_MINIMOS,
   cargarAdjunto,
+  corregirCorrespondencia,
+  ETIQUETA_CAMPO,
   configuracionAdjuntos,
   detalleCorrespondencia,
   registrarActuacion,
   registrarRespuesta,
   relacionarCorrespondencia,
   urlContenidoAdjunto,
+  type CampoCorregible,
   type ConfiguracionAdjuntos,
   type DetalleCorrespondencia as Detalle,
 } from '../../api/correspondencia.ts';
@@ -19,6 +24,12 @@ import { useManejoErrores } from '../useManejoErrores.ts';
 interface Props {
   id: number;
   puedeRegistrar: boolean;
+  /** Corregir metadatos con historial (matriz: "modificar"). */
+  puedeCorregir: boolean;
+  /** Anular conservando el registro. Ningún perfil lo tiene en la matriz vigente. */
+  puedeAnular: boolean;
+  /** Usuario en sesión, para identificar los avisos asignados a esa persona. */
+  usuarioId: number;
   onVolver: () => void;
   onAbrir: (id: number) => void;
   onReiterativa: (id: number) => void;
@@ -29,6 +40,9 @@ interface Props {
 export default function DetalleCorrespondencia({
   id,
   puedeRegistrar,
+  puedeCorregir,
+  puedeAnular,
+  usuarioId,
   onVolver,
   onAbrir,
   onReiterativa,
@@ -38,6 +52,7 @@ export default function DetalleCorrespondencia({
   const [configuracion, setConfiguracion] = useState<ConfiguracionAdjuntos>();
   const [confirmacion, setConfirmacion] = useState<string>();
   const [ocupado, setOcupado] = useState(false);
+  const [accion, setAccion] = useState<'corregir' | 'anular'>();
   const { error, setError, manejar } = useManejoErrores(onSesionTerminada);
   const mensajes = useRef<HTMLDivElement>(null);
 
@@ -95,6 +110,9 @@ export default function DetalleCorrespondencia({
   }
 
   const adjuntoPorId = new Map(detalle.adjuntos.map((a) => [a.id, a]));
+  const anulado = detalle.anulacion !== null;
+  // Un registro anulado se conserva para consulta y no admite más cambios.
+  const editable = puedeRegistrar && !anulado;
 
   return (
     <section aria-labelledby="titulo-detalle" className="seccion">
@@ -115,18 +133,68 @@ export default function DetalleCorrespondencia({
             Registrado el {fechaHora(detalle.creadoEn)} por {detalle.creadoPor.nombreCompleto}
           </p>
         </div>
-        {puedeRegistrar && (
-          <button
-            type="button"
-            className="boton boton--secundario"
-            onClick={() => onReiterativa(detalle.id)}
-          >
-            Registrar reiterativa
-          </button>
-        )}
+        <div className="acciones-detalle">
+          {puedeCorregir && !anulado && (
+            <button
+              type="button"
+              className="boton boton--secundario"
+              aria-expanded={accion === 'corregir'}
+              onClick={() => setAccion(accion === 'corregir' ? undefined : 'corregir')}
+            >
+              Corregir datos
+            </button>
+          )}
+          {editable && (
+            <button
+              type="button"
+              className="boton boton--secundario"
+              onClick={() => onReiterativa(detalle.id)}
+            >
+              Registrar reiterativa
+            </button>
+          )}
+          {puedeAnular && !anulado && (
+            <button
+              type="button"
+              className="boton boton--peligro"
+              aria-expanded={accion === 'anular'}
+              onClick={() => setAccion(accion === 'anular' ? undefined : 'anular')}
+            >
+              Anular registro
+            </button>
+          )}
+        </div>
       </div>
 
       <div ref={mensajes} className="cuentas__mensajes">
+        {detalle.anulacion && (
+          <div className="mensaje mensaje--anulado" role="note">
+            <p className="mensaje__titulo">Registro anulado</p>
+            <p>
+              El {fechaHora(detalle.anulacion.anuladaEn)} por{' '}
+              {detalle.anulacion.anuladaPor.nombreCompleto}. Motivo: {detalle.anulacion.motivo}
+            </p>
+            <p className="nota nota--pequena">
+              Se conserva con su historial y sus documentos; no admite más cambios.
+            </p>
+          </div>
+        )}
+        {detalle.camposMinimosFaltantes.length > 0 && (
+          <p className="mensaje mensaje--aviso">
+            Datos mínimos incompletos:{' '}
+            {detalle.camposMinimosFaltantes
+              .map((c) => ETIQUETA_CAMPO[c as CampoCorregible] ?? c)
+              .join(', ')}
+            . Se pueden completar con una corrección.
+          </p>
+        )}
+        {detalle.responsable && (
+          <p className="mensaje mensaje--info">
+            {detalle.responsable.id === usuarioId
+              ? 'Usted es responsable del seguimiento de este oficio.'
+              : `Responsable del seguimiento: ${detalle.responsable.nombreCompleto}.`}
+          </p>
+        )}
         {detalle.alertaSeguimiento && (
           <p className="mensaje mensaje--aviso">
             La fecha de seguimiento ({fecha(detalle.fechaSeguimiento)}) se alcanzó y no hay una
@@ -147,14 +215,15 @@ export default function DetalleCorrespondencia({
             <h3 id="titulo-datos">Datos del documento</h3>
             <dl className="datos">
               <Dato etiqueta="Referencia" valor={detalle.referenciaExterna} />
+              <Dato etiqueta="Fecha de registro" valor={fechaHora(detalle.creadoEn)} />
               <Dato etiqueta="Fecha del documento" valor={fecha(detalle.fechaDocumento)} />
               {detalle.tipo === 'RECIBIDA' ? (
                 <Dato etiqueta="Fecha de recepción" valor={fecha(detalle.fechaRecepcion)} />
               ) : (
                 <Dato etiqueta="Fecha de emisión" valor={fecha(detalle.fechaEmision)} />
               )}
-              <Dato etiqueta="Remitente" valor={detalle.remitente} />
-              <Dato etiqueta="Destinatario" valor={detalle.destinatario} />
+              <Dato etiqueta="Origen o remitente" valor={detalle.remitente} />
+              <Dato etiqueta="Destino o destinatario" valor={detalle.destinatario} />
               <Dato etiqueta="Unidad relacionada" valor={detalle.unidadRelacionada} />
               <Dato
                 etiqueta="Respuesta"
@@ -172,9 +241,38 @@ export default function DetalleCorrespondencia({
               </>
             )}
             <p className="nota nota--pequena">
-              Los datos registrados no se editan: las reglas de corrección están pendientes de
-              validación.
+              Las correcciones conservan el valor anterior, el motivo, quién y cuándo las hizo (ver
+              el historial).
             </p>
+            {accion === 'corregir' && (
+              <FormularioCorreccion
+                detalle={detalle}
+                ocupado={ocupado}
+                onCancelar={() => setAccion(undefined)}
+                onCorregir={async (motivo, cambios) => {
+                  const ok = await operar(
+                    () => corregirCorrespondencia(detalle.id, detalle.version, motivo, cambios),
+                    'Corrección registrada.',
+                  );
+                  if (ok) setAccion(undefined);
+                  return ok;
+                }}
+              />
+            )}
+            {accion === 'anular' && (
+              <FormularioAnulacion
+                ocupado={ocupado}
+                onCancelar={() => setAccion(undefined)}
+                onAnular={async (motivo) => {
+                  const ok = await operar(
+                    () => anularCorrespondencia(detalle.id, detalle.version, motivo),
+                    'Registro anulado.',
+                  );
+                  if (ok) setAccion(undefined);
+                  return ok;
+                }}
+              />
+            )}
           </section>
 
           <section className="tarjeta" aria-labelledby="titulo-historial">
@@ -195,7 +293,22 @@ export default function DetalleCorrespondencia({
                     <p className="nota nota--pequena">Fecha indicada: {fecha(h.fechaActuacion)}</p>
                   )}
                   {h.origenExterno && <p>Origen externo: {h.origenExterno}</p>}
-                  {h.descripcion && <p className="texto-largo">{h.descripcion}</p>}
+                  {h.descripcion && (
+                    <p className="texto-largo">
+                      {h.tipo === 'CORRECCION' || h.tipo === 'ANULACION' ? 'Motivo: ' : ''}
+                      {h.descripcion}
+                    </p>
+                  )}
+                  {h.cambios.length > 0 && (
+                    <ul className="cambios">
+                      {h.cambios.map((c) => (
+                        <li key={c.campo}>
+                          <strong>{c.etiqueta}:</strong> <del>{valorCambio(c.valorAnterior)}</del> →{' '}
+                          <ins>{valorCambio(c.valorNuevo)}</ins>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   {h.tipo === 'SEGUIMIENTO_ACTUALIZADO' && (
                     <p>
                       Seguimiento: {fecha(h.valorAnterior)} → {fecha(h.valorNuevo)}
@@ -229,7 +342,7 @@ export default function DetalleCorrespondencia({
             </ol>
           </section>
 
-          {puedeRegistrar && (
+          {editable && (
             <FormularioActuaciones
               detalle={detalle}
               ocupado={ocupado}
@@ -252,7 +365,7 @@ export default function DetalleCorrespondencia({
             <p className="nota">
               Fecha actual: <strong>{fecha(detalle.fechaSeguimiento)}</strong>
             </p>
-            {puedeRegistrar && (
+            {editable && (
               <FormularioSeguimiento
                 actual={detalle.fechaSeguimiento}
                 ocupado={ocupado}
@@ -283,7 +396,7 @@ export default function DetalleCorrespondencia({
                 ))}
               </ul>
             )}
-            {puedeRegistrar && configuracion && (
+            {editable && configuracion && (
               <FormularioAdjunto
                 configuracion={configuracion}
                 ocupado={ocupado}
@@ -317,7 +430,7 @@ export default function DetalleCorrespondencia({
                 ))}
               </ul>
             )}
-            {puedeRegistrar && (
+            {editable && (
               <FormularioRelacion
                 ocupado={ocupado}
                 onRelacionar={(otroId) =>
@@ -341,6 +454,173 @@ function Dato({ etiqueta, valor }: Readonly<{ etiqueta: string; valor: string | 
       <dt>{etiqueta}</dt>
       <dd>{valor && valor !== '—' ? valor : '—'}</dd>
     </div>
+  );
+}
+
+/** Valor de un cambio: fechas ISO en formato local; vacío como "(vacío)". */
+function valorCambio(valor: string | null): string {
+  if (!valor) return '(vacío)';
+  return /^\d{4}-\d{2}-\d{2}$/.test(valor) ? fecha(valor) : valor;
+}
+
+const CAMPOS_FECHA: CampoCorregible[] = ['fechaDocumento', 'fechaRecepcion', 'fechaEmision'];
+
+/**
+ * Corrección de metadatos con motivo. Solo envía los campos que cambian; no permite vaciar un
+ * campo mínimo que tenía valor (la API también lo impide).
+ */
+function FormularioCorreccion({
+  detalle,
+  ocupado,
+  onCancelar,
+  onCorregir,
+}: Readonly<{
+  detalle: Detalle;
+  ocupado: boolean;
+  onCancelar: () => void;
+  onCorregir: (
+    motivo: string,
+    cambios: Partial<Record<CampoCorregible, string | null>>,
+  ) => Promise<boolean>;
+}>) {
+  const campos: CampoCorregible[] = [
+    'referenciaExterna',
+    'asunto',
+    'resumen',
+    ...(detalle.tipo === 'RECIBIDA' ? (['remitente'] as const) : []),
+    'destinatario',
+    'unidadRelacionada',
+    'fechaDocumento',
+    detalle.tipo === 'RECIBIDA' ? 'fechaRecepcion' : 'fechaEmision',
+  ];
+  const originales = Object.fromEntries(
+    campos.map((c) => [c, (detalle[c] as string | null) ?? '']),
+  ) as Record<CampoCorregible, string>;
+  const [valores, setValores] = useState(originales);
+  const [motivo, setMotivo] = useState('');
+  const minimos = CAMPOS_MINIMOS[detalle.tipo];
+
+  const cambios = Object.fromEntries(
+    campos
+      .filter((c) => valores[c].trim() !== originales[c].trim())
+      .map((c) => [c, valores[c].trim() || null]),
+  ) as Partial<Record<CampoCorregible, string | null>>;
+  const hayCambios = Object.keys(cambios).length > 0;
+
+  return (
+    <form
+      className="formulario formulario--compacto"
+      aria-label="Corregir datos"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void onCorregir(motivo, cambios);
+      }}
+    >
+      <p className="nota nota--pequena">
+        Solo se guardan los campos que cambie. El tipo y la fecha de registro no se corrigen.
+      </p>
+      <div className="rejilla-campos">
+        {campos.map((c) => (
+          <div
+            key={c}
+            className={`campo${c === 'asunto' || c === 'resumen' ? ' campo--completo' : ''}`}
+          >
+            <label htmlFor={`corr-${c}`}>{ETIQUETA_CAMPO[c]}</label>
+            {c === 'resumen' ? (
+              <textarea
+                id={`corr-${c}`}
+                rows={3}
+                maxLength={4000}
+                value={valores[c]}
+                onChange={(e) => setValores({ ...valores, [c]: e.target.value })}
+              />
+            ) : (
+              <input
+                id={`corr-${c}`}
+                type={CAMPOS_FECHA.includes(c) ? 'date' : 'text'}
+                maxLength={c === 'asunto' ? 500 : c === 'referenciaExterna' ? 200 : 300}
+                // Un campo mínimo que ya tenía valor no puede quedar vacío.
+                required={minimos.includes(c) && originales[c] !== ''}
+                value={valores[c]}
+                onChange={(e) => setValores({ ...valores, [c]: e.target.value })}
+              />
+            )}
+          </div>
+        ))}
+        <div className="campo campo--completo">
+          <label htmlFor="corr-motivo">Motivo de la corrección</label>
+          <textarea
+            id="corr-motivo"
+            rows={2}
+            maxLength={1000}
+            required
+            value={motivo}
+            onChange={(e) => setMotivo(e.target.value)}
+          />
+        </div>
+      </div>
+      <div className="formulario__acciones">
+        <button type="button" className="boton boton--secundario" onClick={onCancelar}>
+          Cancelar
+        </button>
+        <button
+          type="submit"
+          className="boton boton--primario"
+          disabled={ocupado || !hayCambios || motivo.trim() === ''}
+        >
+          Guardar corrección
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function FormularioAnulacion({
+  ocupado,
+  onCancelar,
+  onAnular,
+}: Readonly<{
+  ocupado: boolean;
+  onCancelar: () => void;
+  onAnular: (motivo: string) => Promise<boolean>;
+}>) {
+  const [motivo, setMotivo] = useState('');
+  return (
+    <form
+      className="formulario formulario--compacto"
+      aria-label="Anular registro"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void onAnular(motivo);
+      }}
+    >
+      <p className="nota nota--pequena">
+        La anulación conserva el registro, su historial y sus documentos. No se puede revertir.
+      </p>
+      <div className="campo">
+        <label htmlFor="anular-motivo">Motivo de la anulación</label>
+        <textarea
+          id="anular-motivo"
+          rows={2}
+          maxLength={1000}
+          required
+          value={motivo}
+          onChange={(e) => setMotivo(e.target.value)}
+        />
+      </div>
+      <div className="formulario__acciones">
+        <button type="button" className="boton boton--secundario" onClick={onCancelar}>
+          Cancelar
+        </button>
+        <button
+          type="submit"
+          className="boton boton--peligro"
+          disabled={ocupado || motivo.trim() === ''}
+        >
+          Anular registro
+        </button>
+      </div>
+    </form>
   );
 }
 

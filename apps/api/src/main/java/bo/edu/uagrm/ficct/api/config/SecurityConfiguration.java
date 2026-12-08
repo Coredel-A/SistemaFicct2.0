@@ -81,6 +81,8 @@ public class SecurityConfiguration {
     String administrarCuentas = Permiso.ADMINISTRAR_CUENTAS.autoridad();
     String consultarCorrespondencia = Permiso.CONSULTAR_CORRESPONDENCIA.autoridad();
     String registrarCorrespondencia = Permiso.REGISTRAR_CORRESPONDENCIA.autoridad();
+    String corregirCorrespondencia = Permiso.CORREGIR_CORRESPONDENCIA.autoridad();
+    String anularCorrespondencia = Permiso.ANULAR_CORRESPONDENCIA.autoridad();
 
     http.authorizeHttpRequests(auth ->
             auth.requestMatchers("/actuator/health", "/actuator/health/**", "/error")
@@ -97,6 +99,10 @@ public class SecurityConfiguration {
                 .hasAuthority(administrarCuentas)
                 .requestMatchers(HttpMethod.GET, "/api/correspondencia", "/api/correspondencia/**")
                 .hasAuthority(consultarCorrespondencia)
+                .requestMatchers(HttpMethod.POST, "/api/correspondencia/*/correcciones")
+                .hasAuthority(corregirCorrespondencia)
+                .requestMatchers(HttpMethod.POST, "/api/correspondencia/*/anulacion")
+                .hasAuthority(anularCorrespondencia)
                 .requestMatchers(HttpMethod.POST, "/api/correspondencia", "/api/correspondencia/**")
                 .hasAuthority(registrarCorrespondencia)
                 .requestMatchers(HttpMethod.PUT, "/api/correspondencia/**")

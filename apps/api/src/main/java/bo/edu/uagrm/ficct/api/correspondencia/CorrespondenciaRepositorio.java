@@ -2,6 +2,8 @@ package bo.edu.uagrm.ficct.api.correspondencia;
 
 import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.Actuacion;
 import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.Adjunto;
+import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.Anulacion;
+import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.CambioCampo;
 import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.Detalle;
 import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.Pagina;
 import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.Persona;
@@ -14,17 +16,21 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 /**
- * Acceso a datos de correspondencia con SQL explícito. Historial, adjuntos y relaciones solo se
- * insertan; de la correspondencia solo cambian la fecha de seguimiento y la marca de respuesta (la
- * base de datos rechaza lo demás).
+ * Acceso a datos de correspondencia con SQL explícito. Historial, adjuntos, relaciones y
+ * correcciones solo se insertan. Los metadatos, la anulación y el responsable solo cambian después
+ * de {@link #autorizarCambio(long)} en la misma transacción (la base de datos lo exige).
  */
 @Repository
 public class CorrespondenciaRepositorio {
@@ -66,21 +72,43 @@ public class CorrespondenciaRepositorio {
       String valorAnterior,
       String valorNuevo) {}
 
-  /** Estado mínimo de un registro bloqueado para modificarlo. */
-  record Bloqueo(long id, TipoCorrespondencia tipo, LocalDate fechaSeguimiento) {}
+  /**
+   * Registro bloqueado para modificarlo, con sus metadatos corregibles actuales (texto o fecha ISO;
+   * nulo si vacío).
+   */
+  record Bloqueo(
+      long id,
+      TipoCorrespondencia tipo,
+      LocalDate fechaSeguimiento,
+      long version,
+      boolean anulada,
+      Map<CampoCorrespondencia, String> valores) {}
 
   /** Metadatos de un adjunto con su clave de almacenamiento (uso interno, no se expone). */
   record AdjuntoAlmacenado(Adjunto adjunto, String claveAlmacenamiento) {}
 
+  /** Seguimiento alcanzado sin respuesta en un registro no anulado (indicador derivado). */
+  private static final String ALERTA =
+      """
+      (c.fecha_seguimiento IS NOT NULL AND c.fecha_seguimiento <= :hoy
+        AND c.respuesta_registrada_en IS NULL AND c.anulada_en IS NULL)
+      """;
+
   private static final String COLUMNAS_RESUMEN =
       """
       c.id, c.tipo, c.referencia_externa, c.asunto, c.remitente, c.destinatario,
-      c.fecha_documento, c.fecha_seguimiento, c.creado_en,
+      c.fecha_documento, c.fecha_recepcion, c.fecha_emision, c.fecha_seguimiento, c.creado_en,
+      c.anulada_en, c.responsable_id, r.nombre_completo AS responsable_nombre,
       c.respuesta_registrada_en IS NOT NULL AS respuesta_registrada,
-      (c.fecha_seguimiento IS NOT NULL AND c.fecha_seguimiento <= :hoy
-        AND c.respuesta_registrada_en IS NULL) AS alerta,
-      (SELECT count(*) FROM correspondencia_adjunto a WHERE a.correspondencia_id = c.id) AS adjuntos
-      """;
+      """
+          + ALERTA
+          + """
+           AS alerta,
+          (SELECT count(*) FROM correspondencia_adjunto a WHERE a.correspondencia_id = c.id) AS adjuntos
+          """;
+
+  private static final String DESDE_RESUMEN =
+      " FROM correspondencia c LEFT JOIN usuarios r ON r.id = c.responsable_id";
 
   private final NamedParameterJdbcTemplate jdbc;
 
@@ -119,13 +147,16 @@ public class CorrespondenciaRepositorio {
   Optional<Bloqueo> bloquear(long id) {
     return jdbc
         .query(
-            "SELECT id, tipo, fecha_seguimiento FROM correspondencia WHERE id = :id FOR UPDATE",
+            "SELECT * FROM correspondencia WHERE id = :id FOR UPDATE",
             new MapSqlParameterSource("id", id),
             (rs, n) ->
                 new Bloqueo(
                     rs.getLong("id"),
                     TipoCorrespondencia.valueOf(rs.getString("tipo")),
-                    rs.getObject("fecha_seguimiento", LocalDate.class)))
+                    rs.getObject("fecha_seguimiento", LocalDate.class),
+                    rs.getLong("version"),
+                    rs.getTimestamp("anulada_en") != null,
+                    valores(rs)))
         .stream()
         .findFirst();
   }
@@ -162,6 +193,76 @@ public class CorrespondenciaRepositorio {
         WHERE id = :id AND respuesta_registrada_en IS NULL
         """,
         new MapSqlParameterSource().addValue("id", id).addValue("en", Timestamp.from(en)));
+  }
+
+  /**
+   * Autoriza, solo para la transacción en curso, que cambien los metadatos, la anulación o el
+   * responsable de este registro. El disparador de la base de datos rechaza esos cambios sin esta
+   * marca.
+   */
+  void autorizarCambio(long id) {
+    jdbc.queryForObject(
+        "SELECT set_config('ficct.cambio_autorizado', :id, true)",
+        new MapSqlParameterSource("id", String.valueOf(id)),
+        String.class);
+  }
+
+  /** Aplica los valores nuevos (columnas de la lista cerrada {@link CampoCorrespondencia}). */
+  void aplicarCorreccion(long id, Map<CampoCorrespondencia, String> nuevos) {
+    MapSqlParameterSource p = new MapSqlParameterSource("id", id);
+    List<String> asignaciones = new ArrayList<>();
+    for (Map.Entry<CampoCorrespondencia, String> e : nuevos.entrySet()) {
+      CampoCorrespondencia campo = e.getKey();
+      String parametro = "v_" + campo.name();
+      asignaciones.add(campo.columna() + " = :" + parametro);
+      String valor = e.getValue();
+      p.addValue(parametro, campo.esFecha() && valor != null ? LocalDate.parse(valor) : valor);
+    }
+    jdbc.update(
+        "UPDATE correspondencia SET "
+            + String.join(", ", asignaciones)
+            + ", version = version + 1 WHERE id = :id",
+        p);
+  }
+
+  void insertarCorreccion(
+      long correspondenciaId,
+      long actuacionId,
+      CampoCorrespondencia campo,
+      String anterior,
+      String nuevo,
+      String motivo,
+      Instant en,
+      long porId) {
+    jdbc.update(
+        """
+        INSERT INTO correspondencia_correccion (correspondencia_id, actuacion_id, campo,
+          valor_anterior, valor_nuevo, motivo, corregido_en, corregido_por_id)
+        VALUES (:correspondencia, :actuacion, :campo, :anterior, :nuevo, :motivo, :en, :por)
+        """,
+        new MapSqlParameterSource()
+            .addValue("correspondencia", correspondenciaId)
+            .addValue("actuacion", actuacionId)
+            .addValue("campo", campo.name())
+            .addValue("anterior", anterior)
+            .addValue("nuevo", nuevo)
+            .addValue("motivo", motivo)
+            .addValue("en", Timestamp.from(en))
+            .addValue("por", porId));
+  }
+
+  void anular(long id, Instant en, long porId, String motivo) {
+    jdbc.update(
+        """
+        UPDATE correspondencia SET anulada_en = :en, anulada_por_id = :por,
+          motivo_anulacion = :motivo, version = version + 1
+        WHERE id = :id AND anulada_en IS NULL
+        """,
+        new MapSqlParameterSource()
+            .addValue("id", id)
+            .addValue("en", Timestamp.from(en))
+            .addValue("por", porId)
+            .addValue("motivo", motivo));
   }
 
   long insertarActuacion(NuevaActuacion a, Instant en, long porId) {
@@ -292,35 +393,52 @@ public class CorrespondenciaRepositorio {
     MapSqlParameterSource p = new MapSqlParameterSource().addValue("id", id).addValue("hoy", hoy);
     List<Detalle> encontrados =
         jdbc.query(
-            """
-            SELECT c.*, u.nombre_completo AS creado_por_nombre,
-              (c.fecha_seguimiento IS NOT NULL AND c.fecha_seguimiento <= :hoy
-                AND c.respuesta_registrada_en IS NULL) AS alerta
-            FROM correspondencia c JOIN usuarios u ON u.id = c.creado_por_id
-            WHERE c.id = :id
-            """,
+            "SELECT c.*, u.nombre_completo AS creado_por_nombre,"
+                + " r.nombre_completo AS responsable_nombre,"
+                + " an.nombre_completo AS anulada_por_nombre, "
+                + ALERTA
+                + """
+                 AS alerta
+                FROM correspondencia c
+                JOIN usuarios u ON u.id = c.creado_por_id
+                LEFT JOIN usuarios r ON r.id = c.responsable_id
+                LEFT JOIN usuarios an ON an.id = c.anulada_por_id
+                WHERE c.id = :id
+                """,
             p,
-            (rs, n) ->
-                new Detalle(
-                    rs.getLong("id"),
-                    TipoCorrespondencia.valueOf(rs.getString("tipo")),
-                    rs.getString("referencia_externa"),
-                    rs.getString("asunto"),
-                    rs.getString("resumen"),
-                    rs.getString("remitente"),
-                    rs.getString("destinatario"),
-                    rs.getString("unidad_relacionada"),
-                    rs.getObject("fecha_documento", LocalDate.class),
-                    rs.getObject("fecha_recepcion", LocalDate.class),
-                    rs.getObject("fecha_emision", LocalDate.class),
-                    rs.getObject("fecha_seguimiento", LocalDate.class),
-                    instante(rs, "respuesta_registrada_en"),
-                    rs.getBoolean("alerta"),
-                    instante(rs, "creado_en"),
-                    new Persona(rs.getLong("creado_por_id"), rs.getString("creado_por_nombre")),
-                    List.of(),
-                    List.of(),
-                    List.of()));
+            (rs, n) -> {
+              TipoCorrespondencia tipo = TipoCorrespondencia.valueOf(rs.getString("tipo"));
+              Instant anuladaEn = instante(rs, "anulada_en");
+              return new Detalle(
+                  rs.getLong("id"),
+                  tipo,
+                  rs.getString("referencia_externa"),
+                  rs.getString("asunto"),
+                  rs.getString("resumen"),
+                  rs.getString("remitente"),
+                  rs.getString("destinatario"),
+                  rs.getString("unidad_relacionada"),
+                  rs.getObject("fecha_documento", LocalDate.class),
+                  rs.getObject("fecha_recepcion", LocalDate.class),
+                  rs.getObject("fecha_emision", LocalDate.class),
+                  rs.getObject("fecha_seguimiento", LocalDate.class),
+                  instante(rs, "respuesta_registrada_en"),
+                  rs.getBoolean("alerta"),
+                  instante(rs, "creado_en"),
+                  new Persona(rs.getLong("creado_por_id"), rs.getString("creado_por_nombre")),
+                  List.of(),
+                  List.of(),
+                  List.of(),
+                  rs.getLong("version"),
+                  persona(rs, "responsable_id", "responsable_nombre"),
+                  anuladaEn == null
+                      ? null
+                      : new Anulacion(
+                          anuladaEn,
+                          persona(rs, "anulada_por_id", "anulada_por_nombre"),
+                          rs.getString("motivo_anulacion")),
+                  CamposMinimos.nombres(CamposMinimos.faltantes(tipo, valores(rs))));
+            });
     if (encontrados.isEmpty()) {
       return Optional.empty();
     }
@@ -334,6 +452,30 @@ public class CorrespondenciaRepositorio {
             """,
             p,
             ADJUNTO);
+    Map<Long, List<CambioCampo>> cambiosPorActuacion =
+        jdbc
+            .query(
+                """
+                SELECT actuacion_id, campo, valor_anterior, valor_nuevo
+                FROM correspondencia_correccion WHERE correspondencia_id = :id ORDER BY id
+                """,
+                p,
+                (rs, n) -> {
+                  CampoCorrespondencia campo = CampoCorrespondencia.valueOf(rs.getString("campo"));
+                  return Map.entry(
+                      rs.getLong("actuacion_id"),
+                      new CambioCampo(
+                          campo.nombre(),
+                          campo.etiqueta(),
+                          rs.getString("valor_anterior"),
+                          rs.getString("valor_nuevo")));
+                })
+            .stream()
+            .collect(
+                Collectors.groupingBy(
+                    Map.Entry::getKey,
+                    HashMap::new,
+                    Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
     List<Actuacion> historial =
         jdbc.query(
             """
@@ -344,8 +486,9 @@ public class CorrespondenciaRepositorio {
             p,
             (rs, n) -> {
               TipoActuacion tipo = TipoActuacion.valueOf(rs.getString("tipo"));
+              long actuacionId = rs.getLong("id");
               return new Actuacion(
-                  rs.getLong("id"),
+                  actuacionId,
                   tipo.name(),
                   tipo.etiqueta(),
                   rs.getObject("fecha_actuacion", LocalDate.class),
@@ -356,7 +499,8 @@ public class CorrespondenciaRepositorio {
                   rs.getString("valor_anterior"),
                   rs.getString("valor_nuevo"),
                   instante(rs, "registrado_en"),
-                  new Persona(rs.getLong("registrado_por_id"), rs.getString("nombre_completo")));
+                  new Persona(rs.getLong("registrado_por_id"), rs.getString("nombre_completo")),
+                  cambiosPorActuacion.getOrDefault(actuacionId, List.of()));
             });
     List<Relacion> relaciones =
         jdbc.query(
@@ -402,7 +546,11 @@ public class CorrespondenciaRepositorio {
             d.creadoPor(),
             adjuntos,
             historial,
-            relaciones));
+            relaciones,
+            d.version(),
+            d.responsable(),
+            d.anulacion(),
+            d.camposMinimosFaltantes()));
   }
 
   Pagina<Resumen> buscar(Filtro f, LocalDate hoy, ZoneId zona) {
@@ -431,9 +579,7 @@ public class CorrespondenciaRepositorio {
       p.addValue("hasta", f.registradoHasta());
     }
     if (f.soloAlertas()) {
-      condiciones.add(
-          "c.fecha_seguimiento IS NOT NULL AND c.fecha_seguimiento <= :hoy"
-              + " AND c.respuesta_registrada_en IS NULL");
+      condiciones.add(ALERTA);
     }
     if (f.soloSinRespuesta()) {
       condiciones.add("c.respuesta_registrada_en IS NULL");
@@ -446,7 +592,7 @@ public class CorrespondenciaRepositorio {
         jdbc.query(
             "SELECT "
                 + COLUMNAS_RESUMEN
-                + " FROM correspondencia c"
+                + DESDE_RESUMEN
                 + donde
                 + " ORDER BY c.id DESC LIMIT :limite OFFSET :desplazamiento",
             p,
@@ -454,35 +600,49 @@ public class CorrespondenciaRepositorio {
     return new Pagina<>(elementos, f.pagina(), f.tamano(), total == null ? 0 : total);
   }
 
-  List<Resumen> alertas(LocalDate hoy) {
+  /**
+   * Bandeja compartida de avisos: seguimiento alcanzado sin respuesta y no anulado. Con {@code
+   * responsableId}, solo los asignados a esa persona.
+   */
+  List<Resumen> alertas(LocalDate hoy, Long responsableId) {
+    MapSqlParameterSource p = new MapSqlParameterSource("hoy", hoy);
+    String filtroResponsable = "";
+    if (responsableId != null) {
+      filtroResponsable = " AND c.responsable_id = :responsable";
+      p.addValue("responsable", responsableId);
+    }
     return jdbc.query(
         "SELECT "
             + COLUMNAS_RESUMEN
-            + """
-             FROM correspondencia c
-            WHERE c.fecha_seguimiento IS NOT NULL AND c.fecha_seguimiento <= :hoy
-              AND c.respuesta_registrada_en IS NULL
-            ORDER BY c.fecha_seguimiento, c.id
-            """,
-        new MapSqlParameterSource("hoy", hoy),
+            + DESDE_RESUMEN
+            + " WHERE "
+            + ALERTA
+            + filtroResponsable
+            + " ORDER BY c.fecha_seguimiento, c.id",
+        p,
         RESUMEN);
   }
 
   private static final RowMapper<Resumen> RESUMEN =
-      (rs, n) ->
-          new Resumen(
-              rs.getLong("id"),
-              TipoCorrespondencia.valueOf(rs.getString("tipo")),
-              rs.getString("referencia_externa"),
-              rs.getString("asunto"),
-              rs.getString("remitente"),
-              rs.getString("destinatario"),
-              rs.getObject("fecha_documento", LocalDate.class),
-              rs.getObject("fecha_seguimiento", LocalDate.class),
-              rs.getBoolean("respuesta_registrada"),
-              rs.getBoolean("alerta"),
-              instante(rs, "creado_en"),
-              rs.getInt("adjuntos"));
+      (rs, n) -> {
+        TipoCorrespondencia tipo = TipoCorrespondencia.valueOf(rs.getString("tipo"));
+        return new Resumen(
+            rs.getLong("id"),
+            tipo,
+            rs.getString("referencia_externa"),
+            rs.getString("asunto"),
+            rs.getString("remitente"),
+            rs.getString("destinatario"),
+            rs.getObject("fecha_documento", LocalDate.class),
+            rs.getObject("fecha_seguimiento", LocalDate.class),
+            rs.getBoolean("respuesta_registrada"),
+            rs.getBoolean("alerta"),
+            instante(rs, "creado_en"),
+            rs.getInt("adjuntos"),
+            rs.getTimestamp("anulada_en") != null,
+            persona(rs, "responsable_id", "responsable_nombre"),
+            CamposMinimos.nombres(CamposMinimos.faltantes(tipo, valores(rs))));
+      };
 
   private static final RowMapper<Adjunto> ADJUNTO =
       (rs, n) ->
@@ -495,6 +655,37 @@ public class CorrespondenciaRepositorio {
               rs.getString("sha256"),
               instante(rs, "cargado_en"),
               new Persona(rs.getLong("cargado_por_id"), rs.getString("nombre_completo")));
+
+  /**
+   * Valores de los campos corregibles presentes en la fila (texto o fecha ISO). Las columnas que la
+   * consulta no trae se omiten.
+   */
+  private static Map<CampoCorrespondencia, String> valores(ResultSet rs) throws SQLException {
+    Map<CampoCorrespondencia, String> valores = new EnumMap<>(CampoCorrespondencia.class);
+    java.sql.ResultSetMetaData meta = rs.getMetaData();
+    List<String> columnas = new ArrayList<>();
+    for (int i = 1; i <= meta.getColumnCount(); i++) {
+      columnas.add(meta.getColumnLabel(i).toLowerCase());
+    }
+    for (CampoCorrespondencia campo : CampoCorrespondencia.values()) {
+      if (!columnas.contains(campo.columna())) {
+        continue;
+      }
+      if (campo.esFecha()) {
+        LocalDate fecha = rs.getObject(campo.columna(), LocalDate.class);
+        valores.put(campo, fecha == null ? null : fecha.toString());
+      } else {
+        valores.put(campo, rs.getString(campo.columna()));
+      }
+    }
+    return valores;
+  }
+
+  private static Persona persona(ResultSet rs, String columnaId, String columnaNombre)
+      throws SQLException {
+    long id = rs.getLong(columnaId);
+    return rs.wasNull() ? null : new Persona(id, rs.getString(columnaNombre));
+  }
 
   private static Instant instante(ResultSet rs, String columna) throws SQLException {
     Timestamp t = rs.getTimestamp(columna);

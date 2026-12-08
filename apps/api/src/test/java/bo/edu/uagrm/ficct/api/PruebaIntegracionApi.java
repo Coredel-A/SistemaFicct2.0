@@ -86,6 +86,24 @@ abstract class PruebaIntegracionApi {
     return prefijo + "-" + UUID.randomUUID().toString().substring(0, 8);
   }
 
+  /**
+   * Datos ficticios de un oficio con los campos mínimos provisionales de su dirección (recibido:
+   * asunto, fecha de recepción y remitente; emitido: asunto, fecha de emisión y destinatario).
+   */
+  static Map<String, Object> oficioMinimo(String tipo, String asunto) {
+    Map<String, Object> datos = new java.util.HashMap<>();
+    datos.put("tipo", tipo);
+    datos.put("asunto", asunto);
+    if ("RECIBIDA".equals(tipo)) {
+      datos.put("fechaRecepcion", "2026-12-02");
+      datos.put("remitente", "Unidad ficticia de origen");
+    } else {
+      datos.put("fechaEmision", "2026-12-02");
+      datos.put("destinatario", "Unidad ficticia de destino");
+    }
+    return datos;
+  }
+
   String cuerpo(Map<String, ?> valores) {
     return json.writeValueAsString(valores);
   }
@@ -129,6 +147,18 @@ abstract class PruebaIntegracionApi {
         accion,
         entidadOActorId instanceof Number n ? n.longValue() : null,
         String.valueOf(entidadOActorId));
+  }
+
+  /** Eventos de una acción sobre un registro de correspondencia (sin mezclar ids de actores). */
+  List<Map<String, Object>> auditoriaDeCorrespondencia(String accion, long correspondenciaId) {
+    return jdbc.queryForList(
+        """
+        SELECT * FROM bitacora_auditoria
+        WHERE accion = ? AND entidad = 'correspondencia' AND entidad_id = ?
+        ORDER BY id
+        """,
+        accion,
+        String.valueOf(correspondenciaId));
   }
 
   /** Concatena todas las columnas de la bitácora para comprobar que no contiene un texto. */

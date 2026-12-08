@@ -22,7 +22,11 @@ public enum TipoActuacion {
   /** Se adjuntó un documento (sistema). */
   ADJUNTO_AGREGADO("Documento adjuntado"),
   /** Se relacionó con otro registro de correspondencia (sistema). */
-  RELACION_REGISTRADA("Relación registrada");
+  RELACION_REGISTRADA("Relación registrada"),
+  /** Corrección de metadatos con motivo; el detalle por campo está en las correcciones. */
+  CORRECCION("Corrección de datos"),
+  /** Anulación con motivo; el registro y su evidencia se conservan. */
+  ANULACION("Anulación");
 
   private final String etiqueta;
 

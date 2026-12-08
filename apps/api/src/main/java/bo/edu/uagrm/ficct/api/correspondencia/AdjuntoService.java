@@ -165,7 +165,13 @@ public class AdjuntoService {
       String sha256,
       UsuarioAutenticado actor,
       String ip) {
-    repositorio.bloquear(correspondenciaId);
+    // Un registro anulado conserva sus adjuntos pero no admite nuevos.
+    if (repositorio
+        .bloquear(correspondenciaId)
+        .orElseThrow(() -> CorrespondenciaService.noEncontrada(correspondenciaId))
+        .anulada()) {
+      throw CorrespondenciaService.anulada(correspondenciaId);
+    }
     long total = repositorio.sumaTamanoAdjuntos(correspondenciaId) + tamano;
     long maximoTotal = politica.totalMaximoPorRegistro().toBytes();
     if (total > maximoTotal) {

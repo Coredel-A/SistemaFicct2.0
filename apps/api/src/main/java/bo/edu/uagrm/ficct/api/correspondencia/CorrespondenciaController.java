@@ -6,6 +6,8 @@ import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.Detalle;
 import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.Pagina;
 import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.Resumen;
 import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.SolicitudActuacion;
+import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.SolicitudAnulacion;
+import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.SolicitudCorreccion;
 import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.SolicitudRegistro;
 import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.SolicitudReiterativa;
 import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.SolicitudRelacion;
@@ -38,7 +40,10 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-/** Correspondencia y sus adjuntos (CU-05..CU-08). No hay operaciones de edición ni borrado. */
+/**
+ * Correspondencia y sus adjuntos (CU-05..CU-08). Los metadatos solo cambian por corrección con
+ * historial; la anulación conserva el registro. No hay operaciones de borrado.
+ */
 @RestController
 @RequestMapping("/api/correspondencia")
 public class CorrespondenciaController {
@@ -76,9 +81,12 @@ public class CorrespondenciaController {
             tamano));
   }
 
+  /** Bandeja compartida de avisos; {@code asignadosAMi} filtra los del responsable en sesión. */
   @GetMapping("/alertas")
-  public List<Resumen> alertas() {
-    return correspondencia.alertas();
+  public List<Resumen> alertas(
+      @RequestParam(defaultValue = "false") boolean asignadosAMi,
+      @AuthenticationPrincipal UsuarioAutenticado actor) {
+    return correspondencia.alertas(asignadosAMi ? actor.id() : null);
   }
 
   @GetMapping("/configuracion")
@@ -147,6 +155,24 @@ public class CorrespondenciaController {
       @AuthenticationPrincipal UsuarioAutenticado actor,
       HttpServletRequest request) {
     return correspondencia.relacionar(id, solicitud, actor, request.getRemoteAddr());
+  }
+
+  @PostMapping("/{id}/correcciones")
+  public Detalle corregir(
+      @PathVariable long id,
+      @Valid @RequestBody SolicitudCorreccion solicitud,
+      @AuthenticationPrincipal UsuarioAutenticado actor,
+      HttpServletRequest request) {
+    return correspondencia.corregir(id, solicitud, actor, request.getRemoteAddr());
+  }
+
+  @PostMapping("/{id}/anulacion")
+  public Detalle anular(
+      @PathVariable long id,
+      @Valid @RequestBody SolicitudAnulacion solicitud,
+      @AuthenticationPrincipal UsuarioAutenticado actor,
+      HttpServletRequest request) {
+    return correspondencia.anular(id, solicitud, actor, request.getRemoteAddr());
   }
 
   @PostMapping(path = "/{id}/adjuntos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

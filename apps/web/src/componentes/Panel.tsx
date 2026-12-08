@@ -4,6 +4,7 @@ import { ErrorApi } from '../api/cliente.ts';
 import { alertasCorrespondencia, type ResumenCorrespondencia } from '../api/correspondencia.ts';
 import { fecha } from '../formato.ts';
 import AdministracionCuentas from './AdministracionCuentas.tsx';
+import EtiquetaResponsable from './correspondencia/EtiquetaResponsable.tsx';
 import ModuloCorrespondencia from './correspondencia/ModuloCorrespondencia.tsx';
 
 interface Props {
@@ -37,6 +38,8 @@ export default function Panel({
   const [abrirOficio, setAbrirOficio] = useState<number>();
   const puedeConsultar = tienePermiso(sesion, 'CONSULTAR_CORRESPONDENCIA');
   const puedeRegistrar = tienePermiso(sesion, 'REGISTRAR_CORRESPONDENCIA');
+  const puedeCorregir = tienePermiso(sesion, 'CORREGIR_CORRESPONDENCIA');
+  const puedeAnular = tienePermiso(sesion, 'ANULAR_CORRESPONDENCIA');
   const administraCuentas = tienePermiso(sesion, 'ADMINISTRAR_CUENTAS');
   const minutosInactividad = Math.round(sesion.inactividadMaximaSegundos / 60);
   const expira = new Date(sesion.expiraComoMaximoEn);
@@ -127,6 +130,7 @@ export default function Panel({
             </div>
             {puedeConsultar ? (
               <ResumenAlertas
+                usuarioId={sesion.id}
                 onAbrir={(id) => ir('correspondencia', id)}
                 onVerCorrespondencia={() => ir('correspondencia')}
                 onSesionTerminada={onSesionTerminada}
@@ -143,6 +147,9 @@ export default function Panel({
           <ModuloCorrespondencia
             key={abrirOficio ?? 'lista'}
             puedeRegistrar={puedeRegistrar}
+            puedeCorregir={puedeCorregir}
+            puedeAnular={puedeAnular}
+            usuarioId={sesion.id}
             abrirId={abrirOficio}
             onSesionTerminada={onSesionTerminada}
           />
@@ -155,22 +162,28 @@ export default function Panel({
   );
 }
 
-/** Alertas internas: oficios con fecha de seguimiento alcanzada y sin respuesta (RF-08). */
+/**
+ * Bandeja compartida de avisos (RF-08): oficios no anulados con fecha de seguimiento alcanzada y
+ * sin respuesta. Identifica los asignados a la persona en sesión y permite ver solo esos.
+ */
 function ResumenAlertas({
+  usuarioId,
   onAbrir,
   onVerCorrespondencia,
   onSesionTerminada,
 }: Readonly<{
+  usuarioId: number;
   onAbrir: (id: number) => void;
   onVerCorrespondencia: () => void;
   onSesionTerminada: (error: ErrorApi) => void;
 }>) {
   const [alertas, setAlertas] = useState<ResumenCorrespondencia[]>();
   const [error, setError] = useState<string>();
+  const [soloMias, setSoloMias] = useState(false);
 
   useEffect(() => {
     let vigente = true;
-    alertasCorrespondencia()
+    alertasCorrespondencia(soloMias)
       .then((lista) => {
         if (vigente) setAlertas(lista);
       })
@@ -182,12 +195,23 @@ function ResumenAlertas({
     return () => {
       vigente = false;
     };
-  }, [onSesionTerminada]);
+  }, [onSesionTerminada, soloMias]);
 
   return (
     <section className="tarjeta" aria-labelledby="titulo-resumen-alertas">
       <div className="seccion__encabezado seccion__encabezado--acciones">
         <h2 id="titulo-resumen-alertas">Seguimiento de correspondencia</h2>
+        <label className="casilla">
+          <input
+            type="checkbox"
+            checked={soloMias}
+            onChange={(e) => {
+              setAlertas(undefined);
+              setSoloMias(e.target.checked);
+            }}
+          />
+          Solo asignados a mí
+        </label>
         <button type="button" className="boton boton--secundario" onClick={onVerCorrespondencia}>
           Ir a correspondencia
         </button>
@@ -199,7 +223,11 @@ function ResumenAlertas({
       )}
       {!error && alertas === undefined && <p className="nota">Cargando alertas…</p>}
       {alertas?.length === 0 && (
-        <p className="nota">No hay oficios con fecha de seguimiento alcanzada sin respuesta.</p>
+        <p className="nota">
+          {soloMias
+            ? 'No hay avisos asignados a usted.'
+            : 'No hay oficios con fecha de seguimiento alcanzada sin respuesta.'}
+        </p>
       )}
       {alertas && alertas.length > 0 && (
         <>
@@ -214,7 +242,8 @@ function ResumenAlertas({
                 <button type="button" className="enlace" onClick={() => onAbrir(a.id)}>
                   N.º {a.id} · {a.asunto ?? a.referenciaExterna ?? 'Sin asunto'}
                 </button>{' '}
-                <span className="nota nota--pequena">seguimiento: {fecha(a.fechaSeguimiento)}</span>
+                <span className="nota nota--pequena">seguimiento: {fecha(a.fechaSeguimiento)}</span>{' '}
+                <EtiquetaResponsable responsable={a.responsable} usuarioId={usuarioId} />
               </li>
             ))}
           </ul>

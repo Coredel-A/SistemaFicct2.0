@@ -19,10 +19,10 @@ Este índice define qué documentos debe seguir una persona o agente de IA y có
 
 | Documento | Uso actual |
 |---|---|
-| `ESPECIFICACION_CONSOLIDADA_SISTEMA.md` | Fuente funcional; contiene el catálogo canónico de RF, RNF y CU, el alcance y las preguntas abiertas. |
-| `decisions/DECISION_REGISTER.md` | Registro de decisiones de negocio y técnicas, con estado, fuente, responsable y efecto. |
+| `ESPECIFICACION_CONSOLIDADA_SISTEMA.md` | Fuente funcional; contiene el catálogo canónico de RF, RNF y CU, el alcance y las preguntas abiertas. Las bases de correspondencia documentadas como provisionales no sustituyen la validación institucional. |
+| `decisions/DECISION_REGISTER.md` | Registro de decisiones de negocio y técnicas, con estado, fuente, responsable y efecto. Las referencias externas sirven como comparación, no como aprobación normativa para UAGRM. |
 | `MODULE_CATALOG.md` | Mapa propuesto de 17 módulos, capacidades transversales, trazabilidad y puntos de validación. |
-| `modules/FEAT_CORR_001_REGISTRO_Y_SEGUIMIENTO.md` | Ficha inicial para correspondencia; incluye comportamiento confirmado, propuesta y bloqueos pendientes. |
+| `modules/FEAT_CORR_001_REGISTRO_Y_SEGUIMIENTO.md` | Ficha de correspondencia con base operativa provisional autorizada para desarrollo, referencias comparativas y validaciones institucionales aún pendientes; no es una política aprobada por UAGRM. |
 | `modules/MOD_01` a `MOD_07` | Fichas técnicas heredadas con referencias RF/CU y detalles candidatos que no siempre coinciden con el catálogo canónico. No usarlas como contratos hasta armonizarlas. |
 | `03_REQUIREMENTS_SPECIFICATION.md` | Índice SRS y trazabilidad; no mantiene un segundo catálogo independiente. |
 | `06_USE_CASES_AND_WORKFLOWS.md` | Casos CU con los mismos IDs y nombres canónicos; diagramas solo ilustrativos salvo que estén validados. |

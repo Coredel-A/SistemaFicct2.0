@@ -119,7 +119,7 @@ Adjuntos (DEC-T-002, propuesta revisable):
 | Descarga | Solo por la API, con sesión y permiso; siempre como archivo adjunto, auditada | — |
 | Zona horaria para "hoy" (alertas) | `America/La_Paz` | `FICCT_ZONA_HORARIA` |
 
-Nada se borra: los oficios, su historial, adjuntos y relaciones son de solo inserción (la base de datos lo impone). Los metadatos registrados no se editan mientras falten las reglas de corrección. Los respaldos del directorio de documentos y de la base no están automatizados en este repositorio.
+Nada se borra: los oficios, su historial, adjuntos y relaciones son de solo inserción (la base de datos lo impone). Los metadatos solo cambian mediante una corrección registrada (valor anterior y nuevo, motivo, actor y fecha). La anulación conserva el registro y no se revierte; en desarrollo ningún perfil tiene permiso para anular. Los respaldos del directorio de documentos y de la base no están automatizados en este repositorio.
 
 ## Validaciones
 

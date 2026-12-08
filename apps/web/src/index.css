@@ -1102,6 +1102,70 @@ td .etiqueta + .etiqueta,
   pointer-events: none;
 }
 
+/* ---------- Correspondencia: corrección, anulación y responsable ---------- */
+
+.campo__requerido {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--texto-suave);
+}
+
+.acciones-detalle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.mensaje--info {
+  color: #174a96;
+  background-color: var(--azul-suave);
+  border-color: #b9cdee;
+}
+
+.mensaje--anulado {
+  color: var(--texto);
+  background-color: #f1f2f4;
+  border-color: var(--borde-fuerte);
+}
+
+.etiqueta--anulada {
+  color: #ffffff;
+  background-color: var(--texto-suave);
+}
+
+.etiqueta--neutra {
+  color: var(--texto-suave);
+  background-color: #eef1f5;
+}
+
+.etiqueta--propia {
+  color: #ffffff;
+  background-color: var(--azul);
+}
+
+.celda-principal ~ .etiqueta,
+.celda-secundaria ~ .etiqueta {
+  margin: 0.25rem 0.25rem 0 0;
+}
+
+.cambios {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0.25rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.9rem;
+}
+
+.cambios del {
+  color: var(--error);
+}
+
+.cambios ins {
+  color: var(--exito);
+  text-decoration: none;
+  font-weight: 600;
+}
+
 /* ---------- Responsive ---------- */
 
 @media (width <= 64rem) {

@@ -71,10 +71,11 @@ Base provisional de desarrollo, no política institucional definitiva. La matriz
 | Borrar cuentas o registros de auditoría | No existe la operación; la base de datos lo rechaza | Igual | Igual |
 | Consultar y buscar correspondencia, su historial y alertas; descargar adjuntos (Incremento 2) | Sí | Sí | Sí |
 | Registrar oficios, actuaciones, respuestas externas, reiterativas y relaciones; cambiar la fecha de seguimiento; adjuntar documentos (Incremento 2) | Sí | Sí | Sí |
-| Modificar metadatos o anular correspondencia | No implementado: reglas de corrección pendientes (FEAT-CORR-001); la base de datos lo rechaza | Igual | Igual |
+| Corregir metadatos de correspondencia con motivo e historial (2026-12-08) | Sí | Sí | Sí |
+| Anular correspondencia (conserva registro y evidencia) | No (403): sin autorización explícita en la matriz; pendiente de validación de Dirección/Secretaría | Igual | Igual |
 | Borrar correspondencia, historial, adjuntos o relaciones | No existe la operación; la base de datos lo rechaza | Igual | Igual |
 
-Las filas del Incremento 2 aplican la fila "Correspondencia y documentos" de la §3 (permisos `CONSULTAR_CORRESPONDENCIA` y `REGISTRAR_CORRESPONDENCIA`). La parte "modificar" de esa fila queda sin implementar hasta definir qué se corrige, quién lo aprueba y cómo se conserva la versión anterior.
+Las filas del Incremento 2 aplican la fila "Correspondencia y documentos" de la §3 (permisos `CONSULTAR_CORRESPONDENCIA` y `REGISTRAR_CORRESPONDENCIA`). La parte "modificar" de esa fila se aplica como `CORREGIR_CORRESPONDENCIA` (base provisional de FEAT-CORR-001: se conserva el valor anterior, el motivo, el actor y la fecha). La matriz no menciona anular, por lo que `ANULAR_CORRESPONDENCIA` no se asigna a ningún perfil.
 
 ## 5. Requisitos mínimos antes de habilitar producción
 

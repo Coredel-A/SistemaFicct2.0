@@ -12,6 +12,9 @@ type Vista =
 
 interface Props {
   puedeRegistrar: boolean;
+  puedeCorregir: boolean;
+  puedeAnular: boolean;
+  usuarioId: number;
   /** Registro a abrir al entrar (por ejemplo, desde una alerta del inicio). */
   abrirId?: number;
   onSesionTerminada: (error: ErrorApi) => void;
@@ -20,6 +23,9 @@ interface Props {
 /** Correspondencia y seguimiento (Incremento 2). La API vuelve a autorizar cada operación. */
 export default function ModuloCorrespondencia({
   puedeRegistrar,
+  puedeCorregir,
+  puedeAnular,
+  usuarioId,
   abrirId,
   onSesionTerminada,
 }: Readonly<Props>) {
@@ -55,6 +61,9 @@ export default function ModuloCorrespondencia({
           key={vista.id}
           id={vista.id}
           puedeRegistrar={puedeRegistrar}
+          puedeCorregir={puedeCorregir}
+          puedeAnular={puedeAnular}
+          usuarioId={usuarioId}
           onVolver={() => setVista({ tipo: 'lista' })}
           onAbrir={abrir}
           onReiterativa={(originalId) => setVista({ tipo: 'reiterativa', originalId })}
@@ -65,6 +74,7 @@ export default function ModuloCorrespondencia({
       return (
         <ListaCorrespondencia
           puedeRegistrar={puedeRegistrar}
+          usuarioId={usuarioId}
           onAbrir={abrir}
           onNuevo={() => setVista({ tipo: 'nuevo' })}
           onSesionTerminada={onSesionTerminada}

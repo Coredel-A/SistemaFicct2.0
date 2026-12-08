@@ -47,6 +47,8 @@ La reunión más reciente indica que el Director es quien accede al correo ofici
 
 No se asume un plazo normativo único para todos los oficios. El plazo o fecha de seguimiento se registrará por oficio conforme al caso y a la información disponible.
 
+**Base provisional para desarrollo (sujeta a validación institucional):** se propone exigir tipo, asunto, fecha correspondiente (recepción o emisión) y origen/remitente o destino, según el tipo; la fecha de registro será automática. Número oficial y adjunto serán opcionales. La primera versión conservará actuaciones y mostrará indicadores derivados, sin estados manuales; las correcciones deberán dejar trazabilidad y las anulaciones conservar el registro; los avisos se mostrarán en una bandeja compartida restringida a usuarios autorizados y podrán identificar al responsable asignado. No se purgarán documentos automáticamente sin una política aprobada. Estos criterios se apoyan en referencias comparativas de gestión documental, no constituyen normativa de UAGRM y pueden cambiar tras la revisión de Dirección, Secretaría, Archivo/Secretaría General, Asesoría Jurídica y soporte técnico. El detalle se mantiene en [FEAT-CORR-001](./modules/FEAT_CORR_001_REGISTRO_Y_SEGUIMIENTO.md) y [DECISION_REGISTER.md](./decisions/DECISION_REGISTER.md); la conservación y los respaldos se rigen por la validación pendiente de DEC-T-002.
+
 ### 3.2. Casos especiales académicos
 
 - Registrar solicitudes, estudiante, semestre, materias solicitadas, recaudos, observaciones, decisión, firmas requeridas y derivaciones al CPD.

@@ -1,7 +1,7 @@
 # Estado y Backlog de Implementación
 
-**Última actualización:** 2026-12-07  
-**Estado global:** Incrementos 0 y 1 listos para desarrollo. Incremento 2 (correspondencia y documentos) listo para desarrollo con alcance parcial: validado en local y con commit; CI pendiente hasta el push; las partes que dependen de decisiones pendientes están bloqueadas (ver §3 y la sesión del Incremento 2).  
+**Última actualización:** 2026-12-08
+**Estado global:** Incrementos 0 y 1 listos para desarrollo. Incremento 2 (correspondencia y documentos) listo para desarrollo con alcance parcial: base validada en local y con commit; la base provisional del 2026-12-08 (campos mínimos, corrección, anulación, bandeja) está implementada y validada en local, sin commit. **No apto para producción.** CI pendiente hasta el push. Existe una base operativa provisional para orientar cambios futuros; la validación institucional y la política de conservación/respaldos antes de producción siguen pendientes.
 **Plan:** [IMPLEMENTATION_ROADMAP.md](./IMPLEMENTATION_ROADMAP.md)  
 **Catálogo funcional:** [MODULE_CATALOG.md](../MODULE_CATALOG.md)  
 **Fuente de requisitos:** [ESPECIFICACION_CONSOLIDADA_SISTEMA.md](../ESPECIFICACION_CONSOLIDADA_SISTEMA.md)
@@ -14,7 +14,7 @@ Las casillas `[X]` en la sección documental significan que existe el documento;
 - Git inicializado (rama `main`) el 2026-12-07 con los documentos preservados. Repositorio remoto **privado**: `https://github.com/Coredel-A/SistemaFicct2.0`.
 - Stack (ADR-010), mecanismo de autenticación (ADR-011), enfoque de almacenamiento (ADR-012) y estructura/CI (ADR-013) aprobados el 2026-12-07.
 - La división funcional propuesta comprende 17 módulos y está trazada a RF-01–RF-33 y CU-01–CU-34.
-- Hay estados iniciales simples propuestos; sus nombres y permisos finales deben validarse por proceso.
+- Hay estados iniciales simples propuestos por proceso. Correspondencia usa actuaciones e indicadores derivados como base provisional; validar con las autoridades si requiere estados manuales.
 - Se documentaron propuestas revisables para la matriz de permisos (DEC-F-011), operación de cuentas/sesiones (DEC-T-004) y formatos/límites/retención/respaldo (DEC-T-002). Dirección debe validar la matriz y el procedimiento de cuentas antes de producción; soporte técnico/Dirección deben confirmar retención y respaldos antes de habilitar cargas en producción.
 
 ## 2. Próximo trabajo (orden de ejecución)
@@ -37,7 +37,7 @@ Las casillas `[X]` en la sección documental significan que existe el documento;
 
 ### C. Implementar primer flujo de extremo a extremo
 
-- [ ] Completar ficha FEAT-CORR-001 con campos obligatorios, permisos, datos de archivo y destinatarios de alertas. *Sigue pendiente; el Incremento 2 no fija esos valores.*
+- [X] Documentar en FEAT-CORR-001 una base provisional para campos, corrección/anulación, indicadores y bandeja de avisos, con referencias comparativas. Validación de autoridades y ajuste del comportamiento implementado siguen pendientes.
 - [X] Implementar registro de correspondencia recibida/emitida.
 - [X] Implementar asociación y lectura autorizada de adjuntos (a un oficio; la vinculación a expediente espera esa entidad).
 - [X] Implementar historial de actuaciones y respuesta externa.
@@ -52,7 +52,7 @@ Las casillas `[X]` en la sección documental significan que existe el documento;
 |---|---|---|
 | 0 | Decisiones de arranque y esqueleto reproducible | Listo (2026-12-07): validado en local y en CI |
 | 1 | MOD-01 acceso, permisos iniciales y auditoría | Listo para desarrollo (2026-12-07): criterios del roadmap verificados en local y commit creado; CI pendiente hasta el push; validación de Dirección requerida antes de producción |
-| 2 | MOD-02 correspondencia y MOD-03 documentos | Listo para desarrollo con alcance parcial (2026-12-07): criterios del roadmap verificados en local y commit creado; CI pendiente hasta el push. Bloqueado por decisiones: edición/anulación de metadatos, estados, campos obligatorios, destinatarios de alertas, vinculación a expediente, y carga en producción (retención, respaldos y prueba de restauración) |
+| 2 | MOD-02 correspondencia y MOD-03 documentos | Listo para desarrollo con alcance parcial (2026-12-07): criterios del roadmap verificados en local y commit creado; CI pendiente hasta el push. Base provisional documentada el 2026-12-08 para campos, corrección/anulación, indicadores y avisos; falta validación de autoridades y adaptar/probar el comportamiento si se decide implementarla. Sigue pendiente la vinculación a expediente. Carga en producción bloqueada por conservación, respaldos y prueba de restauración aprobados. |
 | 3 | MOD-04 trámites estudiantiles y MOD-05 casos especiales | Pendiente |
 | 4 | MOD-06 planificación, MOD-07 mesas/cursos, MOD-08 migraciones y MOD-09 cobertura docente | Pendiente |
 | 5 | MOD-10 postulantes, MOD-11 POA y MOD-12 memoria institucional | Pendiente |
@@ -170,3 +170,21 @@ No usar “Listo” para un módulo completo si hay criterios bloqueantes o deci
 - **Navegador (Chrome, entorno local con datos ficticios `[PRUEBA]`):** a 1440 px, registro con seguimiento vencido y alerta visible; PDF adjuntado y descargado (200, `attachment`, `no-store`); archivo falso rechazado con 415; actuación; reiterativa relacionada; respuesta externa que retira la alerta; búsqueda por texto. A 1440 y 390 px, sin desbordamiento horizontal. La migración V2 se aplicó a la base de desarrollo al reiniciar la API.
 - **No verificado:** CI (pendiente del push); respaldo y restauración del directorio de documentos; lector de pantalla real; Safari/Firefox; archivos reales de la institución.
 - **Estado de salida:** `Listo` para desarrollo con alcance parcial. Antes de producción: decisiones bloqueantes listadas arriba, validación de la matriz (DEC-F-011) y política de archivos (DEC-T-002).
+
+### Sesión 2026-12-08 — base provisional para correspondencia
+
+- **Alcance documental:** se registró en DEC-F-015 y FEAT-CORR-001 una propuesta para campos mínimos por dirección del oficio, fecha de registro automática, número/adjunto opcionales, corrección trazable, anulación sin borrado ordinario, actuaciones con indicadores derivados y bandeja de avisos para usuarios autorizados.
+- **Conservación/recuperación:** DEC-T-002 distingue calendario de conservación documental de retención de respaldos y documenta inventario, aprobación institucional, responsable técnico, objetivos de recuperación y restauraciones verificables. Los valores técnicos existentes permanecen provisionales.
+- **Referencias:** ISO 15489, NARA y NIST como orientación comparativa; referencias bolivianas se deben comprobar en fuente oficial y validar su alcance jurídico para UAGRM. No se presenta ninguna como aprobación o mandato institucional.
+- **Estado:** el usuario autorizó usar las propuestas para guiar desarrollo, sujetas a cambios según indiquen las autoridades. No se modificó código ni se validó normativa institucional; no habilitar cargas en producción ni purgar documentos sin aprobación aplicable.
+
+### Sesión 2026-12-08 — implementación de la base provisional (Incremento 2)
+
+- **Alcance (FEAT-CORR-001 §Estado de implementación; DEC-F-015 y DEC-T-002 como propuestas; RF-05–RF-08, RF-24; CU-06–CU-08):** campos mínimos por dirección (recibido: tipo, asunto, fecha de recepción, origen/remitente; emitido y reiterativa: tipo, asunto, fecha de emisión, destino) exigidos solo en registros nuevos; fecha de registro automática separada de las fechas del documento; número oficial y adjunto opcionales, sin correlativos; corrección con historial (valor anterior/nuevo, motivo, actor, fecha); anulación que conserva registro y evidencia; indicadores derivados sin estados manuales; bandeja compartida que identifica al responsable si existe y filtro "asignados a mí". Sin correos ni comunicaciones externas.
+- **Migración:** `V3__correspondencia_correccion_anulacion_responsable.sql`, no destructiva. Los registros anteriores siguen consultables aunque no cumplan los campos mínimos (indicador `camposMinimosFaltantes`). La base de desarrollo la aplicará en el próximo arranque de la API.
+- **Permisos (sin inventar):** `CORREGIR_CORRESPONDENCIA` para los tres perfiles, por la fila "Correspondencia y documentos — modificar" de la matriz inicial (§3 de `05_USER_ROLES_AND_PERMISSIONS.md`). `ANULAR_CORRESPONDENCIA` existe pero **no se asigna a ningún perfil**: la matriz no autoriza explícitamente anular, así que la operación queda denegada (403) hasta validación de Dirección/Secretaría.
+- **Integridad:** disparadores en PostgreSQL: los metadatos solo cambian dentro de una corrección o anulación registrada; la anulación no se revierte; el historial de correcciones es de solo inserción; nada se borra.
+- **Validaciones ejecutadas:** API `mvnw -B -q verify` → 138 pruebas, 0 fallos, 0 errores (Spotless incluido). Nuevas: `CorrespondenciaBaseProvisionalTests` (18) y `MigracionV3Tests` (1, V2→V3 con datos previos); pruebas existentes adaptadas a los campos mínimos. Web: `lint`, `format:check`, `typecheck`, `test` (29 pruebas, 6 nuevas) y `build` con salida 0.
+- **No verificado:** CI (sin commit ni push); prueba manual en navegador de esta versión; lector de pantalla real.
+- **Bloqueos pendientes:** permiso de anulación; operación y responsable de asignar oficios; excepciones a los campos mínimos; actuaciones que cierran el seguimiento; destinatarios por rol; aprobación de conservación documental, respaldos y prueba de restauración (DEC-T-002); vinculación a expediente; validación de la matriz (DEC-F-011).
+- **Estado de salida:** `Listo en desarrollo` con alcance parcial. **No apto para producción**: faltan permisos aprobados, la política de archivos y la validación institucional de la base provisional. Incremento 2 no queda cerrado.

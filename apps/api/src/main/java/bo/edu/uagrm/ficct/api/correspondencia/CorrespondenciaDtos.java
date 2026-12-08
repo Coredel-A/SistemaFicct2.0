@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 /** Contratos de la API de correspondencia (ADR-004: no se exponen tablas ni entidades). */
 public final class CorrespondenciaDtos {
@@ -13,8 +14,9 @@ public final class CorrespondenciaDtos {
   private CorrespondenciaDtos() {}
 
   /**
-   * Alta de un oficio. Solo {@code tipo} es obligatorio: los campos obligatorios por tipo siguen
-   * pendientes (FEAT-CORR-001). Los límites de longitud son técnicos.
+   * Alta de un oficio. Además del tipo, el servicio exige los campos mínimos provisionales de
+   * {@link CamposMinimos} según la dirección del oficio. La fecha de registro la genera el sistema
+   * (no se recibe). Los límites de longitud son técnicos.
    */
   public record SolicitudRegistro(
       @NotNull TipoCorrespondencia tipo,
@@ -29,7 +31,10 @@ public final class CorrespondenciaDtos {
       LocalDate fechaEmision,
       LocalDate fechaSeguimiento) {}
 
-  /** Reiterativa: siempre emitida y relacionada con el original; no se envía automáticamente. */
+  /**
+   * Reiterativa: siempre emitida y relacionada con el original; no se envía automáticamente. Exige
+   * los campos mínimos de un oficio emitido.
+   */
   public record SolicitudReiterativa(
       @Size(max = 200) String referenciaExterna,
       @Size(max = 500) String asunto,
@@ -59,6 +64,20 @@ public final class CorrespondenciaDtos {
 
   public record SolicitudRelacion(@NotNull Long correspondenciaId) {}
 
+  /**
+   * Corrección de metadatos. {@code cambios} usa los nombres de {@link CampoCorrespondencia}; un
+   * valor nulo o vacío deja el campo vacío. {@code version} es la del detalle consultado: si el
+   * registro cambió después, la corrección se rechaza para no sobrescribir otro cambio.
+   */
+  public record SolicitudCorreccion(
+      @NotNull Long version,
+      @NotBlank @Size(max = 1000) String motivo,
+      @NotNull Map<String, String> cambios) {}
+
+  /** Anulación con motivo. Conserva el registro, su historial y sus adjuntos. */
+  public record SolicitudAnulacion(
+      @NotNull Long version, @NotBlank @Size(max = 1000) String motivo) {}
+
   public record Persona(long id, String nombreCompleto) {}
 
   public record Resumen(
@@ -73,7 +92,10 @@ public final class CorrespondenciaDtos {
       boolean respuestaRegistrada,
       boolean alertaSeguimiento,
       Instant creadoEn,
-      int adjuntos) {}
+      int adjuntos,
+      boolean anulada,
+      Persona responsable,
+      List<String> camposMinimosFaltantes) {}
 
   public record Adjunto(
       long id,
@@ -97,7 +119,14 @@ public final class CorrespondenciaDtos {
       String valorAnterior,
       String valorNuevo,
       Instant registradoEn,
-      Persona registradoPor) {}
+      Persona registradoPor,
+      List<CambioCampo> cambios) {}
+
+  /** Campo cambiado en una corrección: valor anterior y nuevo (texto o fecha ISO). */
+  public record CambioCampo(
+      String campo, String etiqueta, String valorAnterior, String valorNuevo) {}
+
+  public record Anulacion(Instant anuladaEn, Persona anuladaPor, String motivo) {}
 
   /**
    * Relación vista desde un registro: {@code sentido} indica si este registro es el origen
@@ -132,7 +161,11 @@ public final class CorrespondenciaDtos {
       Persona creadoPor,
       List<Adjunto> adjuntos,
       List<Actuacion> historial,
-      List<Relacion> relaciones) {}
+      List<Relacion> relaciones,
+      long version,
+      Persona responsable,
+      Anulacion anulacion,
+      List<String> camposMinimosFaltantes) {}
 
   public record Pagina<T>(List<T> elementos, int pagina, int tamano, long total) {}
 

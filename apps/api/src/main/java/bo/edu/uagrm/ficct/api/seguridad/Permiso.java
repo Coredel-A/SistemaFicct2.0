@@ -18,10 +18,23 @@ public enum Permiso {
 
   /**
    * Registrar correspondencia, adjuntos, actuaciones, respuestas externas, reiterativas, relaciones
-   * y fechas de seguimiento (CU-05, CU-06, CU-07). No incluye editar ni anular metadatos: esas
-   * reglas siguen pendientes (FEAT-CORR-001).
+   * y fechas de seguimiento (CU-05, CU-06, CU-07).
    */
-  REGISTRAR_CORRESPONDENCIA;
+  REGISTRAR_CORRESPONDENCIA,
+
+  /**
+   * Corregir metadatos de un oficio con historial del valor anterior y nuevo, motivo, actor y fecha
+   * (base provisional de FEAT-CORR-001). Corresponde a "modificar" / "modificar metadatos" de la
+   * fila "Correspondencia y documentos" de la matriz inicial.
+   */
+  CORREGIR_CORRESPONDENCIA,
+
+  /**
+   * Anular un oficio conservando el registro y su evidencia. <strong>Ningún perfil lo
+   * tiene:</strong> la matriz vigente no autoriza la anulación; queda denegada hasta que
+   * Dirección/Secretaría definan quién puede anular.
+   */
+  ANULAR_CORRESPONDENCIA;
 
   /** Autoridad de Spring Security asociada (por ejemplo, {@code PERM_ADMINISTRAR_CUENTAS}). */
   public String autoridad() {

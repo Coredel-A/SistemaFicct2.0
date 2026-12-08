@@ -8,6 +8,8 @@ import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.Detalle;
 import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.Pagina;
 import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.Resumen;
 import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.SolicitudActuacion;
+import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.SolicitudAnulacion;
+import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.SolicitudCorreccion;
 import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.SolicitudRegistro;
 import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.SolicitudReiterativa;
 import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.SolicitudRelacion;
@@ -23,9 +25,14 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,15 +42,20 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Reglas aplicadas sin inventar decisiones pendientes: no se genera correlativo oficial (la
  * referencia externa se guarda tal cual); no hay fecha de seguimiento por defecto ni plazo global;
- * la reiterativa se registra relacionada con el original y nunca se envía; no hay vocabulario de
- * estados; los metadatos no se editan ni anulan hasta aprobar esas reglas. Cada cambio deja una
- * entrada en el historial del oficio y en la bitácora, en la misma transacción.
+ * la reiterativa se registra relacionada con el original y nunca se envía; no hay estados manuales
+ * (solo actuaciones e indicadores derivados). Base provisional del 2026-12-08 (DEC-F-015): campos
+ * mínimos por dirección al registrar ({@link CamposMinimos}), corrección con valor anterior/nuevo,
+ * motivo, actor y fecha, y anulación que conserva el registro. Un registro anulado no admite más
+ * cambios. Cada cambio deja una entrada en el historial del oficio y en la bitácora, en la misma
+ * transacción.
  */
 @Service
 public class CorrespondenciaService {
 
   static final String CONSULTAR = "hasAuthority('PERM_CONSULTAR_CORRESPONDENCIA')";
   static final String REGISTRAR = "hasAuthority('PERM_REGISTRAR_CORRESPONDENCIA')";
+  static final String CORREGIR = "hasAuthority('PERM_CORREGIR_CORRESPONDENCIA')";
+  static final String ANULAR = "hasAuthority('PERM_ANULAR_CORRESPONDENCIA')";
 
   private static final int TAMANO_PAGINA_MAXIMO = 100;
 
@@ -84,11 +96,16 @@ public class CorrespondenciaService {
     return repositorio.buscar(filtro, hoy(), zona);
   }
 
-  /** Oficios con fecha de seguimiento alcanzada y sin respuesta registrada (RF-08). */
+  /**
+   * Bandeja compartida de avisos (RF-08): oficios no anulados con fecha de seguimiento alcanzada y
+   * sin respuesta registrada. Solo para quien consulta correspondencia. Cada aviso identifica a su
+   * responsable si lo tiene; con {@code soloAsignadosA} se filtran los de esa persona. No se envían
+   * comunicaciones.
+   */
   @PreAuthorize(CONSULTAR)
   @Transactional(readOnly = true)
-  public List<Resumen> alertas() {
-    return repositorio.alertas(hoy());
+  public List<Resumen> alertas(Long soloAsignadosA) {
+    return repositorio.alertas(hoy(), soloAsignadosA);
   }
 
   @PreAuthorize(CONSULTAR)
@@ -114,6 +131,7 @@ public class CorrespondenciaService {
             s.fechaRecepcion(),
             s.fechaEmision(),
             s.fechaSeguimiento());
+    exigirCamposMinimos(registro);
     long id = crear(registro, actor);
     auditar(AccionAuditoria.CORRESPONDENCIA_REGISTRADA, actor, ip, id, "tipo", s.tipo().name());
     return detalle(id);
@@ -123,7 +141,7 @@ public class CorrespondenciaService {
   @Transactional
   public Detalle registrarActuacion(
       long id, SolicitudActuacion s, UsuarioAutenticado actor, String ip) {
-    bloquear(id);
+    bloquearVigente(id);
     repositorio.insertarActuacion(
         new NuevaActuacion(
             id,
@@ -150,7 +168,7 @@ public class CorrespondenciaService {
   @Transactional
   public Detalle registrarRespuesta(
       long id, SolicitudRespuesta s, UsuarioAutenticado actor, String ip) {
-    bloquear(id);
+    bloquearVigente(id);
     if (s.adjuntoEvidenciaId() != null
         && !repositorio.adjuntoPertenece(s.adjuntoEvidenciaId(), id)) {
       throw ErrorOperacion.datosInvalidos(
@@ -202,7 +220,7 @@ public class CorrespondenciaService {
   @Transactional
   public Detalle registrarReiterativa(
       long originalId, SolicitudReiterativa s, UsuarioAutenticado actor, String ip) {
-    bloquear(originalId);
+    bloquearVigente(originalId);
     NuevoRegistro registro =
         new NuevoRegistro(
             TipoCorrespondencia.EMITIDA,
@@ -216,6 +234,7 @@ public class CorrespondenciaService {
             null,
             s.fechaEmision(),
             s.fechaSeguimiento());
+    exigirCamposMinimos(registro);
     long reiterativaId = crear(registro, actor);
     Instant ahora = ahora();
     repositorio.insertarRelacion(
@@ -247,7 +266,7 @@ public class CorrespondenciaService {
   @Transactional
   public Detalle actualizarSeguimiento(
       long id, SolicitudSeguimiento s, UsuarioAutenticado actor, String ip) {
-    Bloqueo actual = bloquear(id);
+    Bloqueo actual = bloquearVigente(id);
     LocalDate nueva = s.fechaSeguimiento();
     if (Objects.equals(actual.fechaSeguimiento(), nueva)) {
       return detalle(id);
@@ -287,8 +306,8 @@ public class CorrespondenciaService {
           "RELACION_MISMO_REGISTRO", "Un registro no se puede relacionar consigo mismo.");
     }
     // Se bloquean en orden de id para evitar bloqueos cruzados.
-    bloquear(Math.min(id, otroId));
-    bloquear(Math.max(id, otroId));
+    bloquearVigente(Math.min(id, otroId));
+    bloquearVigente(Math.max(id, otroId));
     if (repositorio.existeRelacion(id, otroId, TipoRelacion.RELACIONADA_CON)) {
       throw ErrorOperacion.conflicto("RELACION_EXISTENTE", "Los registros ya están relacionados.");
     }
@@ -314,6 +333,110 @@ public class CorrespondenciaService {
     return detalle(id);
   }
 
+  /**
+   * Corrige metadatos (criterio provisional): guarda por campo el valor anterior y el nuevo, con
+   * motivo, actor y fecha. No permite vaciar un campo mínimo que tenía valor; un registro antiguo
+   * incompleto puede seguir incompleto. El tipo, la fecha de registro y el autor no se corrigen.
+   */
+  @PreAuthorize(CORREGIR)
+  @Transactional
+  public Detalle corregir(long id, SolicitudCorreccion s, UsuarioAutenticado actor, String ip) {
+    String motivo = motivo(s.motivo());
+    Bloqueo actual = bloquearVigente(id);
+    exigirVersion(actual, s.version());
+    Map<CampoCorrespondencia, String> cambios = new EnumMap<>(CampoCorrespondencia.class);
+    List<String> errores = new ArrayList<>();
+    for (Map.Entry<String, String> e : s.cambios().entrySet()) {
+      var campo = CampoCorrespondencia.porNombre(e.getKey());
+      if (campo.isEmpty()) {
+        errores.add(e.getKey() + ": no es un campo corregible");
+        continue;
+      }
+      String valor = normalizar(campo.get(), e.getValue(), errores);
+      if (!Objects.equals(valor, actual.valores().get(campo.get()))) {
+        cambios.put(campo.get(), valor);
+      }
+    }
+    if (!errores.isEmpty()) {
+      throw new ErrorOperacion(
+          HttpStatus.BAD_REQUEST,
+          "CORRECCION_INVALIDA",
+          "La corrección contiene campos o valores no válidos.",
+          errores);
+    }
+    if (cambios.isEmpty()) {
+      throw ErrorOperacion.datosInvalidos(
+          "SIN_CAMBIOS", "La corrección no cambia ningún dato del registro.");
+    }
+    Map<CampoCorrespondencia, String> resultado = new EnumMap<>(actual.valores());
+    resultado.putAll(cambios);
+    validarFechas(
+        actual.tipo(),
+        fechaDe(resultado.get(CampoCorrespondencia.FECHA_RECEPCION)),
+        fechaDe(resultado.get(CampoCorrespondencia.FECHA_EMISION)));
+    List<CampoCorrespondencia> vaciados =
+        CamposMinimos.faltantes(actual.tipo(), resultado).stream()
+            .filter(c -> !CamposMinimos.faltantes(actual.tipo(), actual.valores()).contains(c))
+            .toList();
+    if (!vaciados.isEmpty()) {
+      throw new ErrorOperacion(
+          HttpStatus.BAD_REQUEST,
+          "CAMPO_MINIMO_REQUERIDO",
+          "Una corrección no puede dejar vacío un campo mínimo que tenía valor.",
+          CamposMinimos.nombres(vaciados));
+    }
+    Instant ahora = ahora();
+    long actuacionId =
+        repositorio.insertarActuacion(
+            new NuevaActuacion(
+                id, TipoActuacion.CORRECCION, null, motivo, null, null, null, null, null),
+            ahora,
+            actor.id());
+    for (Map.Entry<CampoCorrespondencia, String> c : cambios.entrySet()) {
+      repositorio.insertarCorreccion(
+          id,
+          actuacionId,
+          c.getKey(),
+          actual.valores().get(c.getKey()),
+          c.getValue(),
+          motivo,
+          ahora,
+          actor.id());
+    }
+    repositorio.autorizarCambio(id);
+    repositorio.aplicarCorreccion(id, cambios);
+    // La bitácora registra qué campos cambiaron, no sus valores (están en el historial del oficio).
+    auditar(
+        AccionAuditoria.CORRESPONDENCIA_CORREGIDA,
+        actor,
+        ip,
+        id,
+        "campos",
+        String.join(",", CamposMinimos.nombres(List.copyOf(cambios.keySet()))));
+    return detalle(id);
+  }
+
+  /**
+   * Anula un oficio conservando el registro, su historial, relaciones y adjuntos. No se revierte ni
+   * borra nada. La matriz vigente no otorga este permiso a ningún perfil (pendiente de validación).
+   */
+  @PreAuthorize(ANULAR)
+  @Transactional
+  public Detalle anular(long id, SolicitudAnulacion s, UsuarioAutenticado actor, String ip) {
+    String motivo = motivo(s.motivo());
+    Bloqueo actual = bloquearVigente(id);
+    exigirVersion(actual, s.version());
+    Instant ahora = ahora();
+    repositorio.insertarActuacion(
+        new NuevaActuacion(id, TipoActuacion.ANULACION, null, motivo, null, null, null, null, null),
+        ahora,
+        actor.id());
+    repositorio.autorizarCambio(id);
+    repositorio.anular(id, ahora, actor.id(), motivo);
+    auditar(AccionAuditoria.CORRESPONDENCIA_ANULADA, actor, ip, id);
+    return detalle(id);
+  }
+
   private long crear(NuevoRegistro registro, UsuarioAutenticado actor) {
     Instant ahora = ahora();
     long id = repositorio.insertar(registro, ahora, actor.id());
@@ -335,6 +458,84 @@ public class CorrespondenciaService {
 
   Bloqueo bloquear(long id) {
     return repositorio.bloquear(id).orElseThrow(() -> noEncontrada(id));
+  }
+
+  /** Bloquea el registro y rechaza la operación si está anulado (se conserva sin más cambios). */
+  Bloqueo bloquearVigente(long id) {
+    Bloqueo bloqueo = bloquear(id);
+    if (bloqueo.anulada()) {
+      throw anulada(id);
+    }
+    return bloqueo;
+  }
+
+  static ErrorOperacion anulada(long id) {
+    return ErrorOperacion.conflicto(
+        "CORRESPONDENCIA_ANULADA",
+        "El registro " + id + " está anulado: se conserva para consulta y no admite cambios.");
+  }
+
+  private static void exigirVersion(Bloqueo actual, long version) {
+    if (actual.version() != version) {
+      throw ErrorOperacion.conflicto(
+          "VERSION_DESACTUALIZADA",
+          "El registro cambió después de consultarlo. Revise los datos actuales e intente de nuevo.");
+    }
+  }
+
+  /** Campos mínimos provisionales al registrar (DEC-F-015); no se aplica a registros anteriores. */
+  private static void exigirCamposMinimos(NuevoRegistro r) {
+    Map<CampoCorrespondencia, String> valores = new EnumMap<>(CampoCorrespondencia.class);
+    valores.put(CampoCorrespondencia.ASUNTO, r.asunto());
+    valores.put(CampoCorrespondencia.REMITENTE, r.remitente());
+    valores.put(CampoCorrespondencia.DESTINATARIO, r.destinatario());
+    valores.put(CampoCorrespondencia.FECHA_RECEPCION, fecha(r.fechaRecepcion()));
+    valores.put(CampoCorrespondencia.FECHA_EMISION, fecha(r.fechaEmision()));
+    List<CampoCorrespondencia> faltantes = CamposMinimos.faltantes(r.tipo(), valores);
+    if (!faltantes.isEmpty()) {
+      throw new ErrorOperacion(
+          HttpStatus.BAD_REQUEST,
+          "CAMPOS_MINIMOS_INCOMPLETOS",
+          r.tipo() == TipoCorrespondencia.RECIBIDA
+              ? "Un oficio recibido requiere asunto, fecha de recepción y origen/remitente."
+              : "Un oficio emitido requiere asunto, fecha de emisión y destino/destinatario.",
+          faltantes.stream().map(c -> c.nombre() + ": " + c.etiqueta() + " requerido").toList());
+    }
+  }
+
+  /** Normaliza el valor de un campo corregible (texto recortado o fecha ISO; vacío como nulo). */
+  private static String normalizar(CampoCorrespondencia campo, String valor, List<String> errores) {
+    String limpio = texto(valor);
+    if (limpio == null) {
+      return null;
+    }
+    if (campo.esFecha()) {
+      try {
+        return LocalDate.parse(limpio).toString();
+      } catch (DateTimeParseException e) {
+        errores.add(campo.nombre() + ": fecha no válida (use AAAA-MM-DD)");
+        return null;
+      }
+    }
+    if (limpio.length() > campo.longitudMaxima()) {
+      errores.add(
+          campo.nombre() + ": supera el máximo de " + campo.longitudMaxima() + " caracteres");
+    }
+    return limpio;
+  }
+
+  /** El motivo es obligatorio en correcciones y anulaciones (también si se llama sin la API). */
+  private static String motivo(String motivo) {
+    String limpio = texto(motivo);
+    if (limpio == null) {
+      throw ErrorOperacion.datosInvalidos(
+          "MOTIVO_REQUERIDO", "Indique el motivo de la corrección o anulación.");
+    }
+    return limpio;
+  }
+
+  private static LocalDate fechaDe(String iso) {
+    return iso == null ? null : LocalDate.parse(iso);
   }
 
   private static void validarFechas(

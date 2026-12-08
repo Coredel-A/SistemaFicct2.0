@@ -10,10 +10,12 @@ import {
 } from '../../api/correspondencia.ts';
 import { ETIQUETA_TIPO, fecha } from '../../formato.ts';
 import MensajeError from '../MensajeError.tsx';
+import EtiquetaResponsable from './EtiquetaResponsable.tsx';
 import { useManejoErrores } from '../useManejoErrores.ts';
 
 interface Props {
   puedeRegistrar: boolean;
+  usuarioId: number;
   onAbrir: (id: number) => void;
   onNuevo: () => void;
   onSesionTerminada: (error: ErrorApi) => void;
@@ -32,6 +34,7 @@ const FILTRO_INICIAL: FiltroCorrespondencia = {
 /** Consulta y búsqueda estructurada básica de correspondencia (CU-08) con alertas internas. */
 export default function ListaCorrespondencia({
   puedeRegistrar,
+  usuarioId,
   onAbrir,
   onNuevo,
   onSesionTerminada,
@@ -122,7 +125,8 @@ export default function ListaCorrespondencia({
                 <button type="button" className="enlace" onClick={() => onAbrir(a.id)}>
                   N.º {a.id} · {a.asunto ?? a.referenciaExterna ?? 'Sin asunto'}
                 </button>{' '}
-                — seguimiento: {fecha(a.fechaSeguimiento)}
+                — seguimiento: {fecha(a.fechaSeguimiento)}{' '}
+                <EtiquetaResponsable responsable={a.responsable} usuarioId={usuarioId} />
               </li>
             ))}
           </ul>
@@ -267,6 +271,10 @@ export default function ListaCorrespondencia({
                       {c.referenciaExterna && (
                         <span className="celda-secundaria">{c.referenciaExterna}</span>
                       )}
+                      {c.anulada && <span className="etiqueta etiqueta--anulada">Anulado</span>}
+                      {c.camposMinimosFaltantes.length > 0 && (
+                        <span className="etiqueta etiqueta--neutra">Datos incompletos</span>
+                      )}
                     </td>
                     <td role="cell" data-etiqueta="Remitente o destinatario">
                       {(c.tipo === 'RECIBIDA' ? c.remitente : c.destinatario) ?? '—'}
@@ -279,6 +287,7 @@ export default function ListaCorrespondencia({
                       {c.respuestaRegistrada && (
                         <span className="etiqueta etiqueta--activa">Respuesta registrada</span>
                       )}
+                      <EtiquetaResponsable responsable={c.responsable} usuarioId={usuarioId} />
                     </td>
                     <td role="cell" className="tabla__acciones">
                       <button

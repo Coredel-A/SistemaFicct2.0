@@ -75,10 +75,7 @@ class CorrespondenciaTests extends PruebaIntegracionApi {
   }
 
   private static Map<String, Object> oficio(String tipo, String asunto) {
-    Map<String, Object> datos = new HashMap<>();
-    datos.put("tipo", tipo);
-    datos.put("asunto", asunto);
-    return datos;
+    return oficioMinimo(tipo, asunto);
   }
 
   private ResultActions detalle(MockHttpSession sesion, long id) throws Exception {
@@ -117,16 +114,14 @@ class CorrespondenciaTests extends PruebaIntegracionApi {
                 Long.class,
                 id))
         .isOne();
-    assertThat(auditoriaDe("CORRESPONDENCIA_REGISTRADA", id)).hasSize(1);
+    assertThat(auditoriaDeCorrespondencia("CORRESPONDENCIA_REGISTRADA", id)).hasSize(1);
   }
 
   @Test
-  void solo_el_tipo_es_obligatorio_y_no_se_inventa_fecha_de_seguimiento() throws Exception {
+  void no_se_inventa_fecha_de_seguimiento_y_el_tipo_es_obligatorio() throws Exception {
     MockHttpSession sesion = sesionDe(Perfil.SECRETARIA);
-    long id = registrar(sesion, Map.of("tipo", "EMITIDA"));
-    detalle(sesion, id)
-        .andExpect(jsonPath("$.fechaSeguimiento").doesNotExist())
-        .andExpect(jsonPath("$.asunto").doesNotExist());
+    long id = registrar(sesion, oficio("EMITIDA", "Sin seguimiento"));
+    detalle(sesion, id).andExpect(jsonPath("$.fechaSeguimiento").doesNotExist());
 
     enviar(sesion, "/api/correspondencia", Map.of("asunto", "Sin tipo"))
         .andExpect(status().isBadRequest())
@@ -258,7 +253,7 @@ class CorrespondenciaTests extends PruebaIntegracionApi {
 
     enviar(sesion, "/api/correspondencia/" + id + "/actuaciones", Map.of("descripcion", " "))
         .andExpect(status().isBadRequest());
-    assertThat(auditoriaDe("ACTUACION_REGISTRADA", id)).hasSize(1);
+    assertThat(auditoriaDeCorrespondencia("ACTUACION_REGISTRADA", id)).hasSize(1);
   }
 
   @Test
@@ -295,7 +290,7 @@ class CorrespondenciaTests extends PruebaIntegracionApi {
     detalle(sesion, respuestaId)
         .andExpect(jsonPath("$.relaciones[0].correspondenciaId").value(id))
         .andExpect(jsonPath("$.relaciones[0].sentido").value("SALIENTE"));
-    assertThat(auditoriaDe("RESPUESTA_REGISTRADA", id)).hasSize(1);
+    assertThat(auditoriaDeCorrespondencia("RESPUESTA_REGISTRADA", id)).hasSize(1);
   }
 
   @Test
@@ -341,7 +336,13 @@ class CorrespondenciaTests extends PruebaIntegracionApi {
         enviar(
                 sesion,
                 "/api/correspondencia/" + original + "/reiterativas",
-                Map.of("asunto", "Reiterativa del pedido", "destinatario", "Unidad ficticia C"))
+                Map.of(
+                    "asunto",
+                    "Reiterativa del pedido",
+                    "destinatario",
+                    "Unidad ficticia C",
+                    "fechaEmision",
+                    "2026-12-04"))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.tipo").value("EMITIDA"))
             .andExpect(jsonPath("$.relaciones[0].tipo").value("REITERATIVA_DE"))
@@ -360,7 +361,7 @@ class CorrespondenciaTests extends PruebaIntegracionApi {
         .andExpect(jsonPath("$.relaciones[0].sentido").value("ENTRANTE"))
         // Registrar una reiterativa no registra una respuesta: la alerta sigue visible.
         .andExpect(jsonPath("$.alertaSeguimiento").value(true));
-    assertThat(auditoriaDe("REITERATIVA_REGISTRADA", reiterativa)).hasSize(1);
+    assertThat(auditoriaDeCorrespondencia("REITERATIVA_REGISTRADA", reiterativa)).hasSize(1);
 
     enviar(sesion, "/api/correspondencia/999999/reiterativas", Map.of("asunto", "x"))
         .andExpect(status().isNotFound())
@@ -426,7 +427,7 @@ class CorrespondenciaTests extends PruebaIntegracionApi {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.fechaSeguimiento").doesNotExist())
         .andExpect(jsonPath("$.historial[2].valorAnterior").value(futura.toString()));
-    assertThat(auditoriaDe("SEGUIMIENTO_ACTUALIZADO", id)).hasSize(2);
+    assertThat(auditoriaDeCorrespondencia("SEGUIMIENTO_ACTUALIZADO", id)).hasSize(2);
   }
 
   @Test
@@ -530,7 +531,7 @@ class CorrespondenciaTests extends PruebaIntegracionApi {
     assertThatThrownBy(
             () -> jdbc.update("UPDATE correspondencia SET asunto = 'cambiado' WHERE id = ?", id))
         .rootCause()
-        .hasMessageContaining("no se modifican");
+        .hasMessageContaining("solo cambian mediante una corrección");
     assertThatThrownBy(() -> jdbc.update("DELETE FROM correspondencia WHERE id = ?", id))
         .rootCause()
         .hasMessageContaining("no se elimina");
@@ -548,7 +549,7 @@ class CorrespondenciaTests extends PruebaIntegracionApi {
         .rootCause()
         .hasMessageContaining("solo inserción");
 
-    // No hay operaciones HTTP de edición ni borrado.
+    // No hay operación HTTP de borrado.
     mvc.perform(
             org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(
                     "/api/correspondencia/" + id)

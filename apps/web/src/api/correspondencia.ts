@@ -22,6 +22,10 @@ export interface ResumenCorrespondencia {
   alertaSeguimiento: boolean;
   creadoEn: string;
   adjuntos: number;
+  anulada: boolean;
+  responsable: Persona | null;
+  /** Campos mínimos provisionales sin valor (registros anteriores a la base del 2026-12-08). */
+  camposMinimosFaltantes: string[];
 }
 
 export interface Adjunto {
@@ -48,6 +52,21 @@ export interface Actuacion {
   valorNuevo: string | null;
   registradoEn: string;
   registradoPor: Persona;
+  /** En una corrección: cada campo con su valor anterior y nuevo. */
+  cambios: CambioCampo[];
+}
+
+export interface CambioCampo {
+  campo: string;
+  etiqueta: string;
+  valorAnterior: string | null;
+  valorNuevo: string | null;
+}
+
+export interface Anulacion {
+  anuladaEn: string;
+  anuladaPor: Persona;
+  motivo: string;
 }
 
 export interface Relacion {
@@ -81,7 +100,44 @@ export interface DetalleCorrespondencia {
   adjuntos: Adjunto[];
   historial: Actuacion[];
   relaciones: Relacion[];
+  version: number;
+  responsable: Persona | null;
+  anulacion: Anulacion | null;
+  camposMinimosFaltantes: string[];
 }
+
+/** Campos que admite una corrección (el tipo, la fecha de registro y el autor no se corrigen). */
+export type CampoCorregible =
+  | 'referenciaExterna'
+  | 'asunto'
+  | 'resumen'
+  | 'remitente'
+  | 'destinatario'
+  | 'unidadRelacionada'
+  | 'fechaDocumento'
+  | 'fechaRecepcion'
+  | 'fechaEmision';
+
+export const ETIQUETA_CAMPO: Record<CampoCorregible, string> = {
+  referenciaExterna: 'Referencia o número',
+  asunto: 'Asunto',
+  resumen: 'Resumen',
+  remitente: 'Origen o remitente',
+  destinatario: 'Destino o destinatario',
+  unidadRelacionada: 'Unidad relacionada',
+  fechaDocumento: 'Fecha del documento',
+  fechaRecepcion: 'Fecha de recepción',
+  fechaEmision: 'Fecha de emisión',
+};
+
+/**
+ * Campos mínimos provisionales por dirección del oficio (DEC-F-015, sujetos a validación). La API
+ * los exige al registrar; aquí solo se usan para marcar el formulario.
+ */
+export const CAMPOS_MINIMOS: Record<TipoCorrespondencia, CampoCorregible[]> = {
+  RECIBIDA: ['asunto', 'fechaRecepcion', 'remitente'],
+  EMITIDA: ['asunto', 'fechaEmision', 'destinatario'],
+};
 
 export interface Pagina<T> {
   elementos: T[];
@@ -154,8 +210,9 @@ export function buscarCorrespondencia(
   return solicitar(consulta ? `${BASE}?${consulta}` : BASE);
 }
 
-export function alertasCorrespondencia(): Promise<ResumenCorrespondencia[]> {
-  return solicitar(`${BASE}/alertas`);
+/** Bandeja compartida de avisos; con `asignadosAMi`, solo los del responsable en sesión. */
+export function alertasCorrespondencia(asignadosAMi = false): Promise<ResumenCorrespondencia[]> {
+  return solicitar(asignadosAMi ? `${BASE}/alertas?asignadosAMi=true` : `${BASE}/alertas`);
 }
 
 export function configuracionAdjuntos(): Promise<ConfiguracionAdjuntos> {
@@ -215,6 +272,27 @@ export function relacionarCorrespondencia(
     metodo: 'POST',
     cuerpo: { correspondenciaId },
   });
+}
+
+/** Corrige metadatos; `null` o vacío deja el campo vacío. Requiere la versión consultada. */
+export function corregirCorrespondencia(
+  id: number,
+  version: number,
+  motivo: string,
+  cambios: Partial<Record<CampoCorregible, string | null>>,
+): Promise<DetalleCorrespondencia> {
+  return solicitar(`${BASE}/${id}/correcciones`, {
+    metodo: 'POST',
+    cuerpo: { version, motivo, cambios },
+  });
+}
+
+export function anularCorrespondencia(
+  id: number,
+  version: number,
+  motivo: string,
+): Promise<DetalleCorrespondencia> {
+  return solicitar(`${BASE}/${id}/anulacion`, { metodo: 'POST', cuerpo: { version, motivo } });
 }
 
 export function cargarAdjunto(id: number, archivo: File): Promise<Adjunto> {

@@ -16,6 +16,7 @@ La fuente de RF/CU es [ESPECIFICACION_CONSOLIDADA_SISTEMA.md](../ESPECIFICACION_
 6. OCR, importación, analítica, RPA y asistente permanecen en alcance objetivo y se incorporan después de estabilizar datos, permisos y supervisión humana.
 7. El backend aplica autorización; el frontend no es control de acceso.
 8. No usar datos personales reales en fixtures, pruebas o logs.
+9. Todo trabajo de interfaz sigue el flujo de [FRONTEND_UI_UX_STANDARDS.md](../design/FRONTEND_UI_UX_STANDARDS.md) y cierra con CA-16. Se suma a los criterios de salida de cada incremento.
 
 ## 3. Fase previa obligatoria: decisiones de arranque
 
@@ -92,25 +93,40 @@ La fuente de RF/CU es [ESPECIFICACION_CONSOLIDADA_SISTEMA.md](../ESPECIFICACION_
 
 **Aceptación:** PPA menor a 60 no causa rechazo automático; el sistema no decide admisión; la respuesta del CPD está claramente distinguida de la decisión interna.
 
+**Estado de secuencia (2026-12-09):** **pausado, no completado ni cancelado**, por solicitud del usuario, para priorizar el Incremento 4. Se conserva intacto el trabajo existente (código, migración V4, pruebas y FEAT-SOL-001) y siguen vigentes sus criterios pendientes y bloqueos (ver el tracker). Se retomará después.
+
 ### Incremento 4 — planificación y servicios académicos
 
 **Módulos:** MOD-06, MOD-07, MOD-08 y MOD-09.
 
-- Planificación por periodo, materia, grupo, horario, capacidad y docente; crear desde periodo anterior sin sobreescribir historia.
-- Capacidad contextual, con origen y vigencia; no hay tope universal.
+**Cambio de secuencia (2026-12-09):** el plan original condicionaba el inicio del código de este incremento al cierre del Incremento 3. Por instrucción expresa del usuario, esa condición queda sustituida temporalmente: el Incremento 4 pasa a ser el trabajo activo mientras el Incremento 3 permanece pausado. El cambio no modifica el Incremento 3 ni sus datos/procesos, ni adelanta el directorio central de estudiantes (que sigue planificado tras retomar y cerrar el Incremento 3).
+
+**Estado (2026-12-11):** listo para desarrollo, con los criterios de aceptación cubiertos (ver el tracker y FEAT-ACAD-001, §Cierre del Incremento 4). Para producción falta la primera prueba de restauración en el servidor real.
+
+- **Orden interno propuesto (originalmente "no iniciar código hasta cerrar el Incremento 3"; ver cambio de secuencia):**
+  1. MOD-08: registrar versiones históricas de la malla por carrera, materias/códigos y ubicación por semestre; mantener prerrequisitos y electivas como relaciones explícitas; mostrar la malla en una vista visual por semestres. No inferir reglas no confirmadas desde colores o flechas.
+  2. MOD-09: preparar el directorio mínimo de docentes activos desde una fuente institucional validada, con vigencia e historial; mantenerlo separado de los postulantes y sus CV de MOD-10.
+  3. MOD-06: crear la oferta de un periodo (p. ej., 1-2026) a partir de una versión de malla; registrar grupos, docentes asignados y sesiones por día/hora, permitiendo varios grupos por materia y un docente en distintos grupos/horarios. Crear desde una oferta anterior sin sobrescribirla.
+  4. MOD-07: tras disponer de catálogos de materias y calendario, registrar por separado mesa examinadora, mesa extraordinaria y curso de verano. Para mesa examinadora, preparar una lista/comunicado revisable de materias y sesiones para inscripción, sin confundirlo con la inscripción de estudiantes que realiza CPD.
+- Registrar el identificador del periodo oficial. La fecha puede sugerir una opción mediante un calendario configurable, pero la regla enero-junio/julio-diciembre no es normativa confirmada ni sustituye la selección/validación del periodo.
+- Capacidad contextual, con origen y vigencia; no hay tope universal. Mostrar posibles choques y anomalías como advertencias revisables, sin ajustar horarios ni aprobar grupos automáticamente.
 - Modalidad como catálogo extensible. No activar oferta virtual de Sistemas hasta resolver DEC-F-010.
 - Registrar materias compartidas y solicitudes de mesa examinadora, mesa extraordinaria y curso de verano como flujos distintos.
+- En la lista de mesa examinadora, usar como referencia adaptable los campos visibles en el ejemplo compartido: número/título y fecha del comunicado; sigla/nombre de materia; docente(s) comunicado(s); día/fecha, hora, aula y observación. El borrador debe ser revisado por personal autorizado antes de publicarse; el canal, la plantilla oficial, las firmas y los campos obligatorios están pendientes. No generar correlativos oficiales, verificar elegibilidad ni inscribir estudiantes automáticamente.
 - Registrar calendario y autorizaciones de autoridades superiores.
 - Registrar migraciones entre planes y equivalencias aprobadas con evidencia.
 - Registrar interinato, suplencia y año sabático inicialmente como eventos/solicitudes de cobertura y ausencias vinculados a materia/grupo y periodo; no administrar decisiones laborales.
+- Tomar el PDF de oferta 1-2026 como ejemplo de campos/estructura sujeto a verificación, no como carga oficial automática. El CSV `planificacion de horarios.csv` es un ejemplo de planificación personal para diseñar una vista semanal, no una fuente de asignaciones institucionales.
+- No modificar ni sustituir el recorrido del Incremento 3 en curso. El directorio central de estudiantes y su enlace a solicitudes se planificarán como dependencia posterior, una vez cerrado y revisado el Incremento 3.
 
-**Aceptación:** cada flujo conserva su origen (Dirección/CPD/Consejo u otra autoridad); un flujo no hereda estados/criterios de otro sin aprobación; cambios de capacidad no reescriben periodos pasados.
+**Aceptación:** la malla anterior sigue consultable tras crear una nueva versión; su visualización distingue semestre, materia, electiva y prerrequisito con leyenda; la oferta por periodo conserva grupo, docente y cada sesión horaria; una nueva oferta no modifica la anterior; avisos de conflicto no resuelven ni reescriben asignaciones; el borrador/lista de mesa examinadora presenta los campos capturados y conserva fuente/periodo; su revisión/publicación queda en manos humanas y la inscripción sigue en CPD; cada dato registrado tiene fuente y revisión humana; cada flujo conserva su origen. El directorio activo no se obtiene automáticamente de postulaciones ni de ofertas históricas. La carga de CV y su confidencialidad se implementan en MOD-10/Incremento 5.
 
 ### Incremento 5 — postulantes y memoria institucional
 
 **Módulos:** MOD-10, MOD-11 y MOD-12.
 
 - Convocatorias y postulaciones; criterios guardados por convocatoria, carga manual de CV y acceso completo solo Dirección.
+- Registrar campañas de postulantes con fechas y conservar los CV PDF cargados manualmente por Dirección, separados del directorio de docentes activos. La selección y el alta como docente activo siguen siendo decisiones externas/humanas con fuente verificable.
 - No conectar el buzón de correo ni automatizar selección en esta etapa.
 - POA como archivo/datos disponibles, comparación histórica y reportes; sin cálculo contable.
 - Titulados, actas, investigación, pasantías y trabajo dirigido.
@@ -171,6 +187,16 @@ La fuente de RF/CU es [ESPECIFICACION_CONSOLIDADA_SISTEMA.md](../ESPECIFICACION_
 5. Implementar un recorrido de correspondencia completo (crear, adjuntar, hacer seguimiento y registrar respuesta).
 6. Validar ese recorrido con los tres actores antes de expandir a trámites o planificación.
 7. Continuar con incrementos 3–9 usando criterios de salida; mantener decisiones abiertas en el registro.
+
+### Adecuación de las pantallas existentes
+
+Orden acordado el 2026-12-11 para llevarlas a los estándares de interfaz, sin cambiar reglas ni contratos:
+
+1. Base común: tokens, componentes y, si se confirma ADR-014, navegación con direcciones propias.
+2. Correspondencia e Inicio.
+3. Mesas y cursos, Docentes y Cobertura.
+4. Malla, Postulantes y Cuentas.
+5. Solicitudes, solo al reanudar el Incremento 3.
 
 ## 6. Gestión de cambios
 

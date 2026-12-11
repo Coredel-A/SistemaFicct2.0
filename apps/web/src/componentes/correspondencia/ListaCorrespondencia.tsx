@@ -1,62 +1,72 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router';
 import type { ErrorApi } from '../../api/cliente.ts';
 import {
   alertasCorrespondencia,
   buscarCorrespondencia,
-  type FiltroCorrespondencia,
   type Pagina,
   type ResumenCorrespondencia,
   type TipoCorrespondencia,
 } from '../../api/correspondencia.ts';
 import { ETIQUETA_TIPO, fecha } from '../../formato.ts';
+import { BarraFiltros, Campo, EstadoVacio, Etiqueta, type FiltroAplicado } from '../comunes.tsx';
+import EncabezadoPagina from '../EncabezadoPagina.tsx';
 import MensajeError from '../MensajeError.tsx';
-import EtiquetaResponsable from './EtiquetaResponsable.tsx';
+import { useFiltrosUrl, useNavegacionModulo } from '../navegacion.tsx';
+import { Paginacion } from '../Paginacion.tsx';
+import TablaDatos from '../TablaDatos.tsx';
 import { useManejoErrores } from '../useManejoErrores.ts';
+import EtiquetaResponsable from './EtiquetaResponsable.tsx';
 
 interface Props {
   puedeRegistrar: boolean;
   usuarioId: number;
-  onAbrir: (id: number) => void;
-  onNuevo: () => void;
   onSesionTerminada: (error: ErrorApi) => void;
 }
 
 const TAMANO_PAGINA = 20;
-const FILTRO_INICIAL: FiltroCorrespondencia = {
-  tipo: '',
+const LISTA_CORRESPONDENCIA = 'correspondencia';
+const FILTRO_INICIAL = {
   texto: '',
+  tipo: '',
   registradoDesde: '',
   registradoHasta: '',
-  soloAlertas: false,
-  soloSinRespuesta: false,
+  soloAlertas: '',
+  soloSinRespuesta: '',
+  pagina: '0',
 };
+type Filtro = typeof FILTRO_INICIAL;
 
-/** Consulta y búsqueda estructurada básica de correspondencia (CU-08) con alertas internas. */
+/**
+ * Bandeja de correspondencia (CU-08, patrón P1). Los filtros y la página viven en la dirección web,
+ * así «volver» desde un oficio devuelve la lista como estaba.
+ */
 export default function ListaCorrespondencia({
   puedeRegistrar,
   usuarioId,
-  onAbrir,
-  onNuevo,
   onSesionTerminada,
 }: Readonly<Props>) {
-  const [filtro, setFiltro] = useState<FiltroCorrespondencia>(FILTRO_INICIAL);
-  const [consulta, setConsulta] = useState<FiltroCorrespondencia>({ ...FILTRO_INICIAL, pagina: 0 });
-  const [resultado, setResultado] = useState<Pagina<ResumenCorrespondencia>>();
-  const [alertas, setAlertas] = useState<ResumenCorrespondencia[]>([]);
-  // Consulta cuya carga terminó; mientras difiera de la actual, la búsqueda está en curso.
-  const [cargadoPara, setCargadoPara] = useState<FiltroCorrespondencia>();
-  const cargando = cargadoPara !== consulta;
+  const { ir, ruta } = useNavegacionModulo();
+  const [filtro, actualizar] = useFiltrosUrl(LISTA_CORRESPONDENCIA, FILTRO_INICIAL);
+  // Lo escrito en los filtros, hasta buscar; si la dirección cambia («atrás», un enlace), se descarta.
+  const [escrito, setEscrito] = useState<{ clave: string; valores: Filtro }>();
+  // Resultado con la consulta que lo produjo: si la consulta cambió, se está cargando.
+  const [cargado, setCargado] = useState<{
+    clave: string;
+    valor: Pagina<ResumenCorrespondencia>;
+  }>();
+  const [vencidos, setVencidos] = useState(0);
   const { error, setError, manejar } = useManejoErrores(onSesionTerminada);
+  const clave = JSON.stringify(filtro);
+  const resultado = cargado?.clave === clave ? cargado.valor : undefined;
+  const borrador = escrito?.clave === clave ? escrito.valores : filtro;
+  const setBorrador = (valores: Filtro) => setEscrito({ clave, valores });
 
   useEffect(() => {
     let vigente = true;
     alertasCorrespondencia()
-      .then((lista) => {
-        if (vigente) setAlertas(lista);
-      })
-      .catch((e: unknown) => {
-        if (vigente) manejar(e);
-      });
+      .then((lista) => vigente && setVencidos(lista.length))
+      .catch((e: unknown) => vigente && manejar(e));
     return () => {
       vigente = false;
     };
@@ -64,270 +74,225 @@ export default function ListaCorrespondencia({
 
   useEffect(() => {
     let vigente = true;
-    buscarCorrespondencia({ ...consulta, tamano: TAMANO_PAGINA })
-      .then((pagina) => {
-        if (vigente) {
-          setError(undefined);
-          setResultado(pagina);
-        }
+    const f = JSON.parse(clave) as Filtro;
+    buscarCorrespondencia({
+      texto: f.texto,
+      tipo: f.tipo as TipoCorrespondencia | '',
+      registradoDesde: f.registradoDesde,
+      registradoHasta: f.registradoHasta,
+      soloAlertas: f.soloAlertas === 'si',
+      soloSinRespuesta: f.soloSinRespuesta === 'si',
+      pagina: Number(f.pagina) || 0,
+      tamano: TAMANO_PAGINA,
+    })
+      .then((p) => {
+        if (!vigente) return;
+        setError(undefined);
+        setCargado({ clave: clave, valor: p });
       })
-      .catch((e: unknown) => {
-        if (vigente) manejar(e);
-      })
-      .finally(() => {
-        if (vigente) setCargadoPara(consulta);
-      });
+      .catch((e: unknown) => vigente && manejar(e));
     return () => {
       vigente = false;
     };
-  }, [consulta, manejar, setError]);
+  }, [clave, manejar, setError]);
 
-  function buscar(evento: FormEvent<HTMLFormElement>) {
-    evento.preventDefault();
-    setConsulta({ ...filtro, pagina: 0 });
-  }
+  const aplicar = (cambios: Partial<Filtro>) => actualizar({ ...cambios, pagina: '0' });
 
-  function limpiar() {
-    setFiltro(FILTRO_INICIAL);
-    setConsulta({ ...FILTRO_INICIAL, pagina: 0 });
-  }
+  const aplicados = useMemo<FiltroAplicado[]>(() => {
+    const lista: FiltroAplicado[] = [];
+    const quitar = (k: keyof Filtro) => () => aplicar({ [k]: '' });
+    if (filtro.texto)
+      lista.push({ clave: 'texto', texto: `«${filtro.texto}»`, quitar: quitar('texto') });
+    if (filtro.tipo)
+      lista.push({
+        clave: 'tipo',
+        texto: ETIQUETA_TIPO[filtro.tipo as TipoCorrespondencia] ?? filtro.tipo,
+        quitar: quitar('tipo'),
+      });
+    if (filtro.registradoDesde)
+      lista.push({
+        clave: 'desde',
+        texto: `Desde ${fecha(filtro.registradoDesde)}`,
+        quitar: quitar('registradoDesde'),
+      });
+    if (filtro.registradoHasta)
+      lista.push({
+        clave: 'hasta',
+        texto: `Hasta ${fecha(filtro.registradoHasta)}`,
+        quitar: quitar('registradoHasta'),
+      });
+    if (filtro.soloAlertas)
+      lista.push({ clave: 'alertas', texto: 'Seguimiento vencido', quitar: quitar('soloAlertas') });
+    if (filtro.soloSinRespuesta)
+      lista.push({
+        clave: 'sinRespuesta',
+        texto: 'Sin respuesta registrada',
+        quitar: quitar('soloSinRespuesta'),
+      });
+    return lista;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clave]);
 
-  const pagina = consulta.pagina ?? 0;
-  const totalPaginas = resultado ? Math.max(1, Math.ceil(resultado.total / TAMANO_PAGINA)) : 1;
+  const casilla = (k: 'soloAlertas' | 'soloSinRespuesta', texto: string) => (
+    <label className="casilla">
+      <input
+        type="checkbox"
+        checked={borrador[k] === 'si'}
+        onChange={(e) => setBorrador({ ...borrador, [k]: e.target.checked ? 'si' : '' })}
+      />
+      {texto}
+    </label>
+  );
 
   return (
-    <section aria-labelledby="titulo-correspondencia" className="seccion">
-      <div className="seccion__encabezado seccion__encabezado--acciones">
-        <div>
-          <h2 id="titulo-correspondencia">Correspondencia</h2>
-          <p className="nota">
-            Oficios recibidos y emitidos. El sistema no genera correlativos oficiales ni envía
-            comunicaciones.
-          </p>
-        </div>
-        {puedeRegistrar && (
-          <button type="button" className="boton boton--primario" onClick={onNuevo}>
-            Registrar oficio
-          </button>
-        )}
-      </div>
-
-      {alertas.length > 0 && (
-        <section className="mensaje mensaje--aviso" aria-labelledby="titulo-alertas">
-          <h3 id="titulo-alertas" className="mensaje__titulo">
-            {alertas.length === 1
-              ? '1 oficio con seguimiento alcanzado sin respuesta registrada'
-              : `${alertas.length} oficios con seguimiento alcanzado sin respuesta registrada`}
-          </h3>
-          <ul className="lista-alertas">
-            {alertas.slice(0, 5).map((a) => (
-              <li key={a.id}>
-                <button type="button" className="enlace" onClick={() => onAbrir(a.id)}>
-                  N.º {a.id} · {a.asunto ?? a.referenciaExterna ?? 'Sin asunto'}
-                </button>{' '}
-                — seguimiento: {fecha(a.fechaSeguimiento)}{' '}
-                <EtiquetaResponsable responsable={a.responsable} usuarioId={usuarioId} />
-              </li>
-            ))}
-          </ul>
-          {alertas.length > 5 && (
-            <button
-              type="button"
-              className="enlace"
-              onClick={() => {
-                const conAlertas = { ...FILTRO_INICIAL, soloAlertas: true };
-                setFiltro(conAlertas);
-                setConsulta({ ...conAlertas, pagina: 0 });
-              }}
-            >
-              Ver todas
+    <div className="seccion">
+      <EncabezadoPagina
+        titulo="Correspondencia"
+        descripcion="Oficios recibidos y emitidos. El sistema no genera correlativos oficiales ni envía comunicaciones."
+        acciones={
+          puedeRegistrar && (
+            <button type="button" className="boton boton--primario" onClick={() => ir('/nuevo')}>
+              Registrar oficio
             </button>
-          )}
-        </section>
+          )
+        }
+      />
+
+      {vencidos > 0 && !filtro.soloAlertas && (
+        <p className="mensaje mensaje--aviso">
+          {vencidos === 1
+            ? '1 oficio con seguimiento alcanzado sin respuesta registrada.'
+            : `${vencidos} oficios con seguimiento alcanzado sin respuesta registrada.`}{' '}
+          <button type="button" className="enlace" onClick={() => aplicar({ soloAlertas: 'si' })}>
+            Ver solo esos
+          </button>
+        </p>
       )}
 
-      <form className="tarjeta filtros" onSubmit={buscar} aria-label="Buscar correspondencia">
-        <div className="campo filtros__texto">
-          <label htmlFor="filtro-texto">Texto</label>
-          <input
-            id="filtro-texto"
-            type="search"
-            placeholder="Asunto, referencia, remitente, destinatario…"
-            value={filtro.texto}
-            onChange={(e) => setFiltro({ ...filtro, texto: e.target.value })}
-          />
-        </div>
-        <div className="campo">
-          <label htmlFor="filtro-tipo">Tipo</label>
-          <select
-            id="filtro-tipo"
-            value={filtro.tipo}
-            onChange={(e) =>
-              setFiltro({ ...filtro, tipo: e.target.value as TipoCorrespondencia | '' })
-            }
-          >
-            <option value="">Todos</option>
-            <option value="RECIBIDA">Recibida</option>
-            <option value="EMITIDA">Emitida</option>
-          </select>
-        </div>
-        <div className="campo">
-          <label htmlFor="filtro-desde">Registrado desde</label>
-          <input
-            id="filtro-desde"
-            type="date"
-            value={filtro.registradoDesde}
-            onChange={(e) => setFiltro({ ...filtro, registradoDesde: e.target.value })}
-          />
-        </div>
-        <div className="campo">
-          <label htmlFor="filtro-hasta">Registrado hasta</label>
-          <input
-            id="filtro-hasta"
-            type="date"
-            value={filtro.registradoHasta}
-            onChange={(e) => setFiltro({ ...filtro, registradoHasta: e.target.value })}
-          />
-        </div>
-        <div className="filtros__opciones">
-          <label className="casilla">
-            <input
-              type="checkbox"
-              checked={filtro.soloAlertas}
-              onChange={(e) => setFiltro({ ...filtro, soloAlertas: e.target.checked })}
-            />
-            Solo con seguimiento vencido
-          </label>
-          <label className="casilla">
-            <input
-              type="checkbox"
-              checked={filtro.soloSinRespuesta}
-              onChange={(e) => setFiltro({ ...filtro, soloSinRespuesta: e.target.checked })}
-            />
-            Solo sin respuesta registrada
-          </label>
-        </div>
-        <div className="filtros__acciones">
-          <button type="submit" className="boton boton--primario">
-            Buscar
-          </button>
-          <button type="button" className="boton boton--secundario" onClick={limpiar}>
-            Limpiar
-          </button>
-        </div>
-      </form>
+      <BarraFiltros
+        etiqueta="Buscar correspondencia"
+        onBuscar={() => aplicar(borrador)}
+        aplicados={aplicados}
+        onLimpiar={() => actualizar(FILTRO_INICIAL)}
+        principales={
+          <>
+            <Campo id="filtro-texto" etiqueta="Texto" completo>
+              <input
+                id="filtro-texto"
+                type="search"
+                placeholder="Asunto, referencia, remitente, destinatario…"
+                value={borrador.texto}
+                onChange={(e) => setBorrador({ ...borrador, texto: e.target.value })}
+              />
+            </Campo>
+            <Campo id="filtro-tipo" etiqueta="Tipo">
+              <select
+                id="filtro-tipo"
+                value={borrador.tipo}
+                onChange={(e) => setBorrador({ ...borrador, tipo: e.target.value })}
+              >
+                <option value="">Todos</option>
+                <option value="RECIBIDA">Recibida</option>
+                <option value="EMITIDA">Emitida</option>
+              </select>
+            </Campo>
+          </>
+        }
+        adicionales={
+          <>
+            <Campo id="filtro-desde" etiqueta="Registrado desde">
+              <input
+                id="filtro-desde"
+                type="date"
+                value={borrador.registradoDesde}
+                onChange={(e) => setBorrador({ ...borrador, registradoDesde: e.target.value })}
+              />
+            </Campo>
+            <Campo id="filtro-hasta" etiqueta="Registrado hasta">
+              <input
+                id="filtro-hasta"
+                type="date"
+                value={borrador.registradoHasta}
+                onChange={(e) => setBorrador({ ...borrador, registradoHasta: e.target.value })}
+              />
+            </Campo>
+            <div className="barra-filtros__casillas">
+              {casilla('soloAlertas', 'Solo con seguimiento vencido')}
+              {casilla('soloSinRespuesta', 'Solo sin respuesta registrada')}
+            </div>
+          </>
+        }
+      />
 
       <MensajeError error={error} />
 
-      <div className="tarjeta tarjeta--tabla">
-        <section className="tabla-desplazable" aria-labelledby="titulo-resultados" tabIndex={0}>
-          <table role="table">
-            <caption id="titulo-resultados">
-              Resultados{resultado ? ` (${resultado.total})` : ''}
-            </caption>
-            <thead role="rowgroup">
-              <tr role="row">
-                <th scope="col" role="columnheader">
-                  N.º interno
-                </th>
-                <th scope="col" role="columnheader">
-                  Tipo
-                </th>
-                <th scope="col" role="columnheader">
-                  Asunto / referencia
-                </th>
-                <th scope="col" role="columnheader">
-                  Remitente o destinatario
-                </th>
-                <th scope="col" role="columnheader">
-                  Seguimiento
-                </th>
-                <th scope="col" role="columnheader">
-                  <span className="solo-lector">Abrir</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody role="rowgroup">
-              {(cargando || resultado?.elementos.length === 0) && (
-                <tr role="row">
-                  <td role="cell" colSpan={6} className="tabla__vacia">
-                    {cargando ? 'Cargando…' : 'No hay registros que coincidan.'}
-                  </td>
-                </tr>
-              )}
-              {!cargando &&
-                resultado?.elementos.map((c) => (
-                  <tr key={c.id} role="row">
-                    <td role="cell" className="tabla__usuario" data-etiqueta="N.º interno">
-                      {c.id}
-                    </td>
-                    <td role="cell">
-                      <span className={`etiqueta etiqueta--${c.tipo.toLowerCase()}`}>
-                        {ETIQUETA_TIPO[c.tipo]}
-                      </span>
-                    </td>
-                    <td role="cell" data-etiqueta="Asunto / referencia">
-                      <span className="celda-principal">{c.asunto ?? 'Sin asunto'}</span>
-                      {c.referenciaExterna && (
-                        <span className="celda-secundaria">{c.referenciaExterna}</span>
-                      )}
-                      {c.anulada && <span className="etiqueta etiqueta--anulada">Anulado</span>}
-                      {c.camposMinimosFaltantes.length > 0 && (
-                        <span className="etiqueta etiqueta--neutra">Datos incompletos</span>
-                      )}
-                    </td>
-                    <td role="cell" data-etiqueta="Remitente o destinatario">
-                      {(c.tipo === 'RECIBIDA' ? c.remitente : c.destinatario) ?? '—'}
-                    </td>
-                    <td role="cell" data-etiqueta="Seguimiento">
-                      <span className="celda-principal">{fecha(c.fechaSeguimiento)}</span>
-                      {c.alertaSeguimiento && (
-                        <span className="etiqueta etiqueta--alerta">Vencido sin respuesta</span>
-                      )}
-                      {c.respuestaRegistrada && (
-                        <span className="etiqueta etiqueta--activa">Respuesta registrada</span>
-                      )}
-                      <EtiquetaResponsable responsable={c.responsable} usuarioId={usuarioId} />
-                    </td>
-                    <td role="cell" className="tabla__acciones">
-                      <button
-                        type="button"
-                        className="boton boton--secundario boton--pequeno"
-                        onClick={() => onAbrir(c.id)}
-                      >
-                        Ver <span className="solo-lector">oficio {c.id}</span>
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-        </section>
-      </div>
-
-      {resultado && resultado.total > TAMANO_PAGINA && (
-        <nav className="paginacion" aria-label="Paginación">
-          <button
-            type="button"
-            className="boton boton--secundario boton--pequeno"
-            disabled={pagina === 0 || cargando}
-            onClick={() => setConsulta({ ...consulta, pagina: pagina - 1 })}
-          >
-            Anterior
-          </button>
-          <span>
-            Página {pagina + 1} de {totalPaginas}
-          </span>
-          <button
-            type="button"
-            className="boton boton--secundario boton--pequeno"
-            disabled={pagina + 1 >= totalPaginas || cargando}
-            onClick={() => setConsulta({ ...consulta, pagina: pagina + 1 })}
-          >
-            Siguiente
-          </button>
-        </nav>
-      )}
-    </section>
+      <TablaDatos
+        titulo="Resultados"
+        total={resultado?.total}
+        filas={resultado?.elementos}
+        error={Boolean(error)}
+        clave={(c) => c.id}
+        vacio={
+          aplicados.length > 0 ? (
+            <EstadoVacio titulo="Sin resultados" icono="buscar">
+              Ningún oficio coincide con los filtros aplicados.
+            </EstadoVacio>
+          ) : (
+            <EstadoVacio titulo="Todavía no hay oficios registrados">
+              {puedeRegistrar
+                ? 'Use «Registrar oficio» para cargar el primero.'
+                : 'Cuando se registren oficios, aparecerán aquí.'}
+            </EstadoVacio>
+          )
+        }
+        columnas={[
+          { titulo: 'N.º interno', clase: 'tabla__numero', celda: (c) => c.id },
+          {
+            titulo: 'Asunto / referencia',
+            celda: (c) => (
+              <>
+                <Link className="celda-principal" to={ruta(`/${c.id}`)}>
+                  {c.asunto ?? 'Sin asunto'}
+                  <span className="solo-lector"> (oficio {c.id})</span>
+                </Link>
+                {c.referenciaExterna && (
+                  <span className="celda-secundaria">{c.referenciaExterna}</span>
+                )}
+                {c.anulada && <Etiqueta tono="apagada">Anulado</Etiqueta>}
+                {c.camposMinimosFaltantes.length > 0 && (
+                  <Etiqueta tono="neutra">Datos incompletos</Etiqueta>
+                )}
+              </>
+            ),
+          },
+          {
+            titulo: 'Tipo',
+            celda: (c) => <Etiqueta tono="info">{ETIQUETA_TIPO[c.tipo]}</Etiqueta>,
+          },
+          {
+            titulo: 'Remitente o destinatario',
+            celda: (c) => (c.tipo === 'RECIBIDA' ? c.remitente : c.destinatario) ?? '—',
+          },
+          {
+            titulo: 'Seguimiento',
+            celda: (c) => (
+              <>
+                <span className="celda-principal">{fecha(c.fechaSeguimiento)}</span>
+                {c.alertaSeguimiento && <Etiqueta tono="aviso">Vencido sin respuesta</Etiqueta>}
+                {c.respuestaRegistrada && <Etiqueta tono="exito">Respuesta registrada</Etiqueta>}
+                <EtiquetaResponsable responsable={c.responsable} usuarioId={usuarioId} />
+              </>
+            ),
+          },
+        ]}
+        pie={
+          <Paginacion
+            resultado={resultado}
+            cargando={resultado === undefined}
+            onCambiar={(p) => actualizar({ pagina: String(p) })}
+          />
+        }
+      />
+    </div>
   );
 }

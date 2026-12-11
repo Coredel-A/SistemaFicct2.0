@@ -3,9 +3,9 @@ package bo.edu.uagrm.ficct.api.cuentas;
 import bo.edu.uagrm.ficct.api.cuentas.CuentaDtos.CuentaResumen;
 import bo.edu.uagrm.ficct.api.cuentas.CuentaDtos.SolicitudCrearCuenta;
 import bo.edu.uagrm.ficct.api.seguridad.UsuarioAutenticado;
+import bo.edu.uagrm.ficct.api.shared.paginacion.Pagina;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -28,8 +29,9 @@ public class CuentaController {
   }
 
   @GetMapping
-  public List<CuentaResumen> listar() {
-    return cuentas.listar();
+  public Pagina<CuentaResumen> listar(
+      @RequestParam(defaultValue = "0") int pagina, @RequestParam(defaultValue = "20") int tamano) {
+    return cuentas.listar(pagina, tamano);
   }
 
   @PostMapping

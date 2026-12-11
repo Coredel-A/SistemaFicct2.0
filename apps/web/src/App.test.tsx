@@ -1,3 +1,4 @@
+import { paginaDe } from './paginaDePrueba.ts';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
@@ -153,8 +154,13 @@ describe('Incremento 1: acciones según el perfil', () => {
 
       expect(await screen.findByText(`Persona ficticia ${perfil}`)).toBeInTheDocument();
       const secciones = screen.getByRole('navigation', { name: 'Secciones' });
-      expect(within(secciones).queryByRole('button', { name: 'Cuentas' })).toBeNull();
-      expect(within(secciones).getByRole('button', { name: 'Correspondencia' })).toBeVisible();
+      expect(within(secciones).queryByRole('link', { name: 'Cuentas' })).toBeNull();
+      const administrativa = within(secciones).getByRole('list', {
+        name: 'Gestión administrativa',
+      });
+      expect(within(administrativa).getByRole('link', { name: 'Correspondencia' })).toBeVisible();
+      // Un grupo sin secciones permitidas no aparece.
+      expect(within(secciones).queryByText('Administración')).toBeNull();
       expect(screen.queryByRole('heading', { name: 'Administración de cuentas' })).toBeNull();
     },
   );
@@ -175,7 +181,7 @@ describe('Incremento 1: acciones según el perfil', () => {
     const llamadas = simularApi({
       'GET /actuator/health': HEALTH_UP,
       'GET /api/auth/sesion': () => ({ status: 200, body: sesion('DIRECTOR') }),
-      'GET /api/cuentas': () => ({ status: 200, body: cuentas }),
+      'GET /api/cuentas?pagina=0&tamano=20': () => ({ status: 200, body: paginaDe(cuentas) }),
       'POST /api/cuentas': (init) => {
         const datos = JSON.parse(String(init?.body));
         const nueva = {
@@ -194,11 +200,12 @@ describe('Incremento 1: acciones según el perfil', () => {
     const usuario = userEvent.setup();
     render(<App />);
 
-    await usuario.click(await screen.findByRole('button', { name: 'Cuentas' }));
+    await usuario.click(await screen.findByRole('link', { name: 'Cuentas' }));
     const tabla = await screen.findByRole('table', { name: 'Cuentas internas' });
     expect(await within(tabla).findByText('usuario-director')).toBeInTheDocument();
     expect(within(tabla).queryByRole('button', { name: /Desactivar/ })).toBeNull();
 
+    await usuario.click(screen.getByRole('button', { name: 'Nueva cuenta' }));
     await usuario.type(screen.getByLabelText('Nombre de usuario'), 'nueva-secretaria');
     await usuario.type(screen.getByLabelText('Nombre completo'), 'Persona ficticia nueva');
     await usuario.type(screen.getByLabelText('Contraseña inicial'), 'Contrasena-ficticia-1');
@@ -222,12 +229,13 @@ describe('Incremento 1: acciones según el perfil', () => {
     simularApi({
       'GET /actuator/health': HEALTH_UP,
       'GET /api/auth/sesion': () => ({ status: 200, body: sesion('DIRECTOR') }),
-      'GET /api/cuentas': () => ({ status: 200, body: [] }),
+      'GET /api/cuentas?pagina=0&tamano=20': () => ({ status: 200, body: paginaDe([]) }),
     });
     const usuario = userEvent.setup();
     render(<App />);
 
-    await usuario.click(await screen.findByRole('button', { name: 'Cuentas' }));
+    await usuario.click(await screen.findByRole('link', { name: 'Cuentas' }));
+    await usuario.click(await screen.findByRole('button', { name: 'Nueva cuenta' }));
     const selector = await screen.findByLabelText('Perfil');
     const opciones = within(selector)
       .getAllByRole('option')
@@ -241,7 +249,7 @@ describe('Incremento 1: expiración de sesión', () => {
     simularApi({
       'GET /actuator/health': HEALTH_UP,
       'GET /api/auth/sesion': () => ({ status: 200, body: sesion('DIRECTOR') }),
-      'GET /api/cuentas': () => ({
+      'GET /api/cuentas?pagina=0&tamano=20': () => ({
         status: 401,
         body: { codigo: 'SESION_EXPIRADA', mensaje: 'Su sesión expiró. Inicie sesión nuevamente.' },
       }),
@@ -249,7 +257,7 @@ describe('Incremento 1: expiración de sesión', () => {
     const usuario = userEvent.setup();
     render(<App />);
 
-    await usuario.click(await screen.findByRole('button', { name: 'Cuentas' }));
+    await usuario.click(await screen.findByRole('link', { name: 'Cuentas' }));
 
     expect(
       await screen.findByText('Su sesión expiró. Inicie sesión nuevamente.'),
@@ -406,7 +414,7 @@ describe('Incremento 2: correspondencia', () => {
     expect(
       await screen.findByText(/Hay 1 oficio con fecha de seguimiento alcanzada/),
     ).toBeInTheDocument();
-    await usuario.click(screen.getByRole('button', { name: /N\.º 7 · Asunto ficticio 7/ }));
+    await usuario.click(screen.getByRole('link', { name: /N\.º 7 · Asunto ficticio 7/ }));
 
     expect(await screen.findByRole('heading', { name: 'Asunto ficticio 7' })).toBeInTheDocument();
     expect(screen.getByText(/se alcanzó y no hay una respuesta registrada/)).toBeInTheDocument();
@@ -426,7 +434,7 @@ describe('Incremento 2: correspondencia', () => {
     const usuario = userEvent.setup();
     render(<App />);
 
-    await usuario.click(await screen.findByRole('button', { name: 'Correspondencia' }));
+    await usuario.click(await screen.findByRole('link', { name: 'Correspondencia' }));
     const tabla = await screen.findByRole('table', { name: /^Resultados/ });
     expect(await within(tabla).findByText('Asunto ficticio 3')).toBeInTheDocument();
 
@@ -455,7 +463,7 @@ describe('Incremento 2: correspondencia', () => {
     const usuario = userEvent.setup();
     render(<App />);
 
-    await usuario.click(await screen.findByRole('button', { name: 'Correspondencia' }));
+    await usuario.click(await screen.findByRole('link', { name: 'Correspondencia' }));
     await usuario.click(await screen.findByRole('button', { name: 'Registrar oficio' }));
     const formulario = await screen.findByRole('form', { name: 'Registrar oficio' });
     await usuario.click(within(formulario).getByLabelText('Recibida'));
@@ -493,7 +501,7 @@ describe('Incremento 2: correspondencia', () => {
     const usuario = userEvent.setup();
     render(<App />);
 
-    await usuario.click(await screen.findByRole('button', { name: 'Correspondencia' }));
+    await usuario.click(await screen.findByRole('link', { name: 'Correspondencia' }));
     await usuario.click(await screen.findByRole('button', { name: 'Registrar oficio' }));
     const formulario = await screen.findByRole('form', { name: 'Registrar oficio' });
     await usuario.type(within(formulario).getByLabelText(/^Asunto/), 'Asunto ficticio');
@@ -540,15 +548,15 @@ describe('Incremento 2: correspondencia', () => {
     const usuario = userEvent.setup();
     render(<App />);
 
-    await usuario.click(await screen.findByRole('button', { name: 'Correspondencia' }));
-    await usuario.click(await screen.findByRole('button', { name: 'Ver oficio 5' }));
-    await usuario.click(await screen.findByLabelText('Respuesta externa'));
+    await usuario.click(await screen.findByRole('link', { name: 'Correspondencia' }));
+    await usuario.click(await screen.findByRole('link', { name: /\(oficio 5\)$/ }));
+    await usuario.click(await screen.findByRole('button', { name: 'Registrar respuesta externa' }));
     const formulario = screen.getByRole('form', { name: 'Nueva respuesta externa' });
     await usuario.type(
       within(formulario).getByLabelText('Origen (unidad que responde)'),
       'Unidad externa ficticia',
     );
-    await usuario.type(within(formulario).getByLabelText('Descripción'), 'Respuesta ficticia');
+    await usuario.type(within(formulario).getByLabelText(/^Descripción/), 'Respuesta ficticia');
     await usuario.click(within(formulario).getByRole('button', { name: 'Registrar respuesta' }));
 
     expect(await screen.findByText('Respuesta externa registrada.')).toHaveAttribute(
@@ -592,12 +600,13 @@ describe('Incremento 2: correspondencia', () => {
     const usuario = userEvent.setup();
     render(<App />);
 
-    await usuario.click(await screen.findByRole('button', { name: 'Correspondencia' }));
-    await usuario.click(await screen.findByRole('button', { name: 'Ver oficio 9' }));
+    await usuario.click(await screen.findByRole('link', { name: 'Correspondencia' }));
+    await usuario.click(await screen.findByRole('link', { name: /\(oficio 9\)$/ }));
     const archivo = new File(['%PDF-1.7\n%%EOF'], 'oficio-ficticio.pdf', {
       type: 'application/pdf',
     });
-    await usuario.upload(await screen.findByLabelText('Adjuntar documento'), archivo);
+    await usuario.click(await screen.findByRole('button', { name: 'Adjuntar documento' }));
+    await usuario.upload(screen.getByLabelText('Documento'), archivo);
     await usuario.click(screen.getByRole('button', { name: 'Subir documento' }));
 
     expect(await screen.findByRole('link', { name: 'oficio-ficticio.pdf' })).toHaveAttribute(
@@ -634,10 +643,11 @@ describe('Incremento 2: correspondencia', () => {
     const usuario = userEvent.setup();
     render(<App />);
 
-    await usuario.click(await screen.findByRole('button', { name: 'Correspondencia' }));
-    await usuario.click(await screen.findByRole('button', { name: 'Ver oficio 9' }));
+    await usuario.click(await screen.findByRole('link', { name: 'Correspondencia' }));
+    await usuario.click(await screen.findByRole('link', { name: /\(oficio 9\)$/ }));
+    await usuario.click(await screen.findByRole('button', { name: 'Adjuntar documento' }));
     await usuario.upload(
-      await screen.findByLabelText('Adjuntar documento'),
+      screen.getByLabelText('Documento'),
       new File(['no es pdf'], 'falso.pdf', { type: 'application/pdf' }),
     );
     await usuario.click(screen.getByRole('button', { name: 'Subir documento' }));
@@ -664,13 +674,13 @@ describe('Incremento 2: correspondencia', () => {
     const usuario = userEvent.setup();
     render(<App />);
 
-    await usuario.click(await screen.findByRole('button', { name: 'Correspondencia' }));
-    await usuario.click(await screen.findByRole('button', { name: 'Ver oficio 9' }));
+    await usuario.click(await screen.findByRole('link', { name: 'Correspondencia' }));
+    await usuario.click(await screen.findByRole('link', { name: /\(oficio 9\)$/ }));
 
     expect(
       await screen.findByText(/La carga de documentos está deshabilitada/),
     ).toBeInTheDocument();
-    expect(screen.queryByLabelText('Adjuntar documento')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Adjuntar documento' })).toBeNull();
   });
 
   it('registra una reiterativa relacionada con el oficio original', async () => {
@@ -712,8 +722,8 @@ describe('Incremento 2: correspondencia', () => {
     const usuario = userEvent.setup();
     render(<App />);
 
-    await usuario.click(await screen.findByRole('button', { name: 'Correspondencia' }));
-    await usuario.click(await screen.findByRole('button', { name: 'Ver oficio 20' }));
+    await usuario.click(await screen.findByRole('link', { name: 'Correspondencia' }));
+    await usuario.click(await screen.findByRole('link', { name: /\(oficio 20\)$/ }));
     await usuario.click(await screen.findByRole('button', { name: 'Registrar reiterativa' }));
     const formulario = await screen.findByRole('form', { name: 'Reiterativa del oficio N.º 20' });
     expect(within(formulario).queryByText('Tipo')).toBeNull();
@@ -755,10 +765,10 @@ describe('Incremento 2: correspondencia', () => {
     const usuario = userEvent.setup();
     render(<App />);
 
-    await usuario.click(await screen.findByRole('button', { name: 'Correspondencia' }));
+    await usuario.click(await screen.findByRole('link', { name: 'Correspondencia' }));
     expect(await screen.findByRole('table', { name: /^Resultados/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Registrar oficio' })).toBeNull();
-    await usuario.click(await screen.findByRole('button', { name: 'Ver oficio 9' }));
+    await usuario.click(await screen.findByRole('link', { name: /\(oficio 9\)$/ }));
     expect(await screen.findByRole('heading', { name: 'Historial' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Registrar reiterativa' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Corregir datos' })).toBeNull();
@@ -776,7 +786,7 @@ describe('Incremento 2: correspondencia', () => {
     render(<App />);
 
     expect(await screen.findByText('Persona ficticia SECRETARIA')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Correspondencia' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Correspondencia' })).toBeNull();
     expect(screen.getByText(/No tiene secciones habilitadas/)).toBeInTheDocument();
   });
   // ---------- base provisional del 2026-12-08 (DEC-F-015) ----------
@@ -795,6 +805,70 @@ describe('Incremento 2: correspondencia', () => {
     } satisfies Record<string, Ruta>;
   }
 
+  it('cada oficio tiene su dirección: se abre directamente y la ruta lleva a la lista', async () => {
+    simularApi(rutasDetalle(7, () => detalle(7)));
+    window.history.replaceState(null, '', '/correspondencia/7');
+    const usuario = userEvent.setup();
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: 'Asunto ficticio 7' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Correspondencia', current: 'page' })).toBeVisible();
+    const migas = screen.getByRole('navigation', { name: 'Ruta' });
+    await usuario.click(within(migas).getByRole('link', { name: 'Correspondencia' }));
+    expect(await screen.findByRole('table', { name: /^Resultados/ })).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/correspondencia');
+  });
+
+  it('los filtros quedan en la dirección y se conservan al volver de un oficio', async () => {
+    const llamadas = simularApi(rutasDetalle(7, () => detalle(7)));
+    const usuario = userEvent.setup();
+    render(<App />);
+
+    await usuario.click(await screen.findByRole('link', { name: 'Correspondencia' }));
+    await usuario.type(await screen.findByLabelText('Texto'), 'ficticio');
+    await usuario.click(screen.getByRole('button', { name: 'Buscar' }));
+    await waitFor(() => expect(window.location.search).toBe('?texto=ficticio'));
+    expect(screen.getByRole('button', { name: 'Quitar filtro «ficticio»' })).toBeVisible();
+
+    await usuario.click(await screen.findByRole('link', { name: /\(oficio 7\)$/ }));
+    await screen.findByRole('heading', { name: 'Asunto ficticio 7' });
+    const migas = screen.getByRole('navigation', { name: 'Ruta' });
+    await usuario.click(within(migas).getByRole('link', { name: 'Correspondencia' }));
+    expect(await screen.findByLabelText('Texto')).toHaveValue('ficticio');
+    expect(window.location.search).toBe('?texto=ficticio');
+    expect(llamadas.some((l) => l.clave.includes('texto=ficticio'))).toBe(true);
+  });
+
+  it('avisa antes de salir de un formulario con cambios sin registrar', async () => {
+    simularApi({
+      'GET /actuator/health': HEALTH_UP,
+      'GET /api/auth/sesion': () => ({ status: 200, body: sesion('SECRETARIA') }),
+      'GET /api/correspondencia': () => ({ status: 200, body: PAGINA_VACIA }),
+      'GET /api/correspondencia/alertas': () => ({ status: 200, body: [] }),
+    });
+    const usuario = userEvent.setup();
+    render(<App />);
+
+    await usuario.click(await screen.findByRole('link', { name: 'Correspondencia' }));
+    await usuario.click(await screen.findByRole('button', { name: 'Registrar oficio' }));
+    const formulario = await screen.findByRole('form', { name: 'Registrar oficio' });
+    await usuario.type(within(formulario).getByLabelText(/^Asunto/), 'Borrador ficticio');
+
+    await usuario.click(screen.getByRole('link', { name: 'Inicio' }));
+    const aviso = await screen.findByRole('alertdialog', { name: 'Hay cambios sin registrar' });
+    await usuario.click(within(aviso).getByRole('button', { name: 'Seguir editando' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(within(formulario).getByLabelText(/^Asunto/)).toHaveValue('Borrador ficticio');
+
+    await usuario.click(screen.getByRole('link', { name: 'Inicio' }));
+    await usuario.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Salir sin registrar',
+      }),
+    );
+    expect(await screen.findByRole('heading', { name: 'Inicio' })).toBeInTheDocument();
+  });
+
   it('marca como obligatorios los campos mínimos según la dirección del oficio', async () => {
     simularApi({
       'GET /actuator/health': HEALTH_UP,
@@ -804,7 +878,7 @@ describe('Incremento 2: correspondencia', () => {
     const usuario = userEvent.setup();
     render(<App />);
 
-    await usuario.click(await screen.findByRole('button', { name: 'Correspondencia' }));
+    await usuario.click(await screen.findByRole('link', { name: 'Correspondencia' }));
     await usuario.click(await screen.findByRole('button', { name: 'Registrar oficio' }));
     const formulario = await screen.findByRole('form', { name: 'Registrar oficio' });
     const f = within(formulario);
@@ -855,8 +929,8 @@ describe('Incremento 2: correspondencia', () => {
     const usuario = userEvent.setup();
     render(<App />);
 
-    await usuario.click(await screen.findByRole('button', { name: 'Correspondencia' }));
-    await usuario.click(await screen.findByRole('button', { name: 'Ver oficio 30' }));
+    await usuario.click(await screen.findByRole('link', { name: 'Correspondencia' }));
+    await usuario.click(await screen.findByRole('link', { name: /\(oficio 30\)$/ }));
     await usuario.click(await screen.findByRole('button', { name: 'Corregir datos' }));
     const formulario = screen.getByRole('form', { name: 'Corregir datos' });
     const guardar = within(formulario).getByRole('button', { name: 'Guardar corrección' });
@@ -888,11 +962,12 @@ describe('Incremento 2: correspondencia', () => {
     simularApi(rutasDetalle(31, () => detalle(31)));
     const usuario = userEvent.setup();
     const { unmount } = render(<App />);
-    await usuario.click(await screen.findByRole('button', { name: 'Correspondencia' }));
-    await usuario.click(await screen.findByRole('button', { name: 'Ver oficio 31' }));
+    await usuario.click(await screen.findByRole('link', { name: 'Correspondencia' }));
+    await usuario.click(await screen.findByRole('link', { name: /\(oficio 31\)$/ }));
     expect(await screen.findByRole('button', { name: 'Corregir datos' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Anular registro' })).toBeNull();
     unmount();
+    window.history.replaceState(null, '', '/');
 
     const conAnulacion: Sesion = {
       ...sesion('DIRECTOR'),
@@ -913,8 +988,8 @@ describe('Incremento 2: correspondencia', () => {
       }),
     });
     render(<App />);
-    await usuario.click(await screen.findByRole('button', { name: 'Correspondencia' }));
-    await usuario.click(await screen.findByRole('button', { name: 'Ver oficio 31' }));
+    await usuario.click(await screen.findByRole('link', { name: 'Correspondencia' }));
+    await usuario.click(await screen.findByRole('link', { name: /\(oficio 31\)$/ }));
     await usuario.click(await screen.findByRole('button', { name: 'Anular registro' }));
     const formulario = screen.getByRole('form', { name: 'Anular registro' });
     await usuario.type(
@@ -945,8 +1020,8 @@ describe('Incremento 2: correspondencia', () => {
     );
     const usuario = userEvent.setup();
     render(<App />);
-    await usuario.click(await screen.findByRole('button', { name: 'Correspondencia' }));
-    await usuario.click(await screen.findByRole('button', { name: 'Ver oficio 32' }));
+    await usuario.click(await screen.findByRole('link', { name: 'Correspondencia' }));
+    await usuario.click(await screen.findByRole('link', { name: /\(oficio 32\)$/ }));
 
     expect(await screen.findByText('Registro anulado')).toBeInTheDocument();
     expect(screen.getByText(/Motivo: Registro duplicado/)).toBeInTheDocument();
@@ -969,8 +1044,8 @@ describe('Incremento 2: correspondencia', () => {
     );
     const usuario = userEvent.setup();
     render(<App />);
-    await usuario.click(await screen.findByRole('button', { name: 'Correspondencia' }));
-    await usuario.click(await screen.findByRole('button', { name: 'Ver oficio 33' }));
+    await usuario.click(await screen.findByRole('link', { name: 'Correspondencia' }));
+    await usuario.click(await screen.findByRole('link', { name: /\(oficio 33\)$/ }));
 
     expect(
       await screen.findByText(
@@ -1016,5 +1091,268 @@ describe('Incremento 2: correspondencia', () => {
     ).toBe(true);
     // Solo consultas: la bandeja no envía comunicaciones.
     expect(llamadas.every((l) => (l.init?.method ?? 'GET') === 'GET')).toBe(true);
+  });
+});
+
+describe('Incremento 3: solicitudes y casos especiales', () => {
+  const TIPOS = [
+    {
+      codigo: 'CASO_ESPECIAL_ACADEMICO',
+      nombre: 'Caso especial académico',
+      casoEspecial: true,
+      habilitado: true,
+      nota: null,
+    },
+    {
+      codigo: 'EXENCION_CUP_PSA',
+      nombre: 'Exención de pruebas de ingreso CUP/PSA',
+      casoEspecial: false,
+      habilitado: false,
+      nota: 'No habilitado (DEC-F-008).',
+    },
+  ];
+  const LIMITE = {
+    vigente: {
+      id: 1,
+      valor: 5,
+      vigenteDesde: '2026-12-08',
+      motivo: 'Valor provisional inicial (DEC-F-003).',
+      fuente: null,
+      registradoEn: '2026-12-08T00:00:00Z',
+      registradoPor: null,
+    },
+    historial: [] as unknown[],
+  };
+  LIMITE.historial = [LIMITE.vigente];
+  const persona = { id: 1, nombreCompleto: 'Persona ficticia' };
+  const indicadores = { derivaciones: 1, derivacionesSinRespuesta: 0, respuestasExternas: 1 };
+  const DETALLE = {
+    id: 7,
+    tipoTramite: TIPOS[0],
+    estudianteNombre: 'Estudiante ficticio',
+    estudianteRegistro: null,
+    periodo: '2027-1',
+    fechaRecepcion: '2026-12-01',
+    descripcion: null,
+    ppa: 48.5,
+    materias: Array.from({ length: 6 }, (_, i) => ({ materia: `MAT-${i + 1}`, grupo: null })),
+    limiteMaterias: {
+      parametroId: 1,
+      valor: 5,
+      vigenteDesde: '2026-12-08',
+      materiasSolicitadas: 6,
+      supera: true,
+    },
+    requisitos: null,
+    creadoEn: '2026-12-08T12:00:00Z',
+    creadoPor: persona,
+    indicadores,
+    adjuntos: [],
+    historial: [
+      {
+        id: 1,
+        tipo: 'REGISTRO',
+        tipoEtiqueta: 'Registro de la solicitud',
+        ambito: 'INTERNO',
+        fechaEvento: '2026-12-01',
+        descripcion: null,
+        unidadExterna: null,
+        resultadoComunicado: null,
+        derivacionId: null,
+        adjuntoId: null,
+        correspondenciaId: null,
+        registradoEn: '2026-12-08T12:00:00Z',
+        registradoPor: persona,
+      },
+      {
+        id: 3,
+        tipo: 'RESPUESTA_EXTERNA',
+        tipoEtiqueta: 'Respuesta de unidad externa',
+        ambito: 'EXTERNO',
+        fechaEvento: '2026-12-07',
+        descripcion: null,
+        unidadExterna: 'CPD (ficticio)',
+        resultadoComunicado: 'Observado',
+        derivacionId: 2,
+        adjuntoId: null,
+        correspondenciaId: null,
+        registradoEn: '2026-12-08T12:00:00Z',
+        registradoPor: persona,
+      },
+    ],
+  };
+
+  function sesionCon(perfil: Perfil, extra: Permiso[]): Sesion {
+    const base = sesion(perfil);
+    return {
+      ...base,
+      permisos: [...base.permisos, 'CONSULTAR_SOLICITUDES', 'REGISTRAR_SOLICITUDES', ...extra],
+    };
+  }
+
+  function rutasSolicitudes(s: Sesion): Record<string, Ruta> {
+    return {
+      'GET /actuator/health': HEALTH_UP,
+      'GET /api/auth/sesion': () => ({ status: 200, body: s }),
+      'GET /api/tramites': () => ({ status: 200, body: TIPOS }),
+      'GET /api/casos-especiales/limite-materias': () => ({ status: 200, body: LIMITE }),
+      'GET /api/solicitudes': () => ({
+        status: 200,
+        body: { elementos: [], pagina: 0, tamano: 20, total: 0 },
+      }),
+    };
+  }
+
+  it('registra un caso especial que supera el límite con advertencia y sin rechazo', async () => {
+    const llamadas = simularApi({
+      ...rutasSolicitudes(sesionCon('SECRETARIA', [])),
+      'POST /api/solicitudes': () => ({ status: 201, body: DETALLE }),
+      'GET /api/solicitudes/7': () => ({ status: 200, body: DETALLE }),
+    });
+    const usuario = userEvent.setup();
+    render(<App />);
+
+    await usuario.click(await screen.findByRole('link', { name: 'Solicitudes' }));
+    await usuario.click(await screen.findByRole('button', { name: 'Registrar solicitud' }));
+    // La exención CUP/PSA aparece, pero no se puede elegir.
+    expect(
+      await screen.findByRole('option', { name: /Exención de pruebas de ingreso CUP\/PSA/ }),
+    ).toBeDisabled();
+    await usuario.selectOptions(
+      screen.getByLabelText('Tipo de trámite'),
+      'CASO_ESPECIAL_ACADEMICO',
+    );
+    await usuario.type(screen.getByLabelText('Periodo'), '2027-1');
+    await usuario.type(screen.getByLabelText('Nombre del estudiante'), 'Estudiante ficticio');
+    await usuario.type(screen.getByLabelText('Fecha de recepción'), '2026-12-01');
+    await usuario.type(screen.getByLabelText('PPA (referencia, opcional)'), '48.5');
+    for (let i = 0; i < 6; i++) {
+      if (i > 0) await usuario.click(screen.getByRole('button', { name: 'Agregar materia' }));
+      await usuario.type(screen.getByLabelText(`Materia ${i + 1}`), `MAT-${i + 1}`);
+    }
+    expect(screen.getByText(/Se registrará igualmente/)).toBeInTheDocument();
+    await usuario.click(screen.getByRole('button', { name: 'Registrar' }));
+
+    expect(await screen.findByText(/No es un rechazo/)).toBeInTheDocument();
+    const alta = llamadas.find((l) => l.clave === 'POST /api/solicitudes');
+    const enviado = JSON.parse(String(alta?.init?.body)) as { ppa: number; materias: unknown[] };
+    expect(enviado.ppa).toBe(48.5);
+    expect(enviado.materias).toHaveLength(6);
+    // La respuesta externa se distingue y no se presenta como decisión interna.
+    expect(screen.getByText('Unidad externa')).toBeInTheDocument();
+    expect(screen.getByText(/no es una decisión de la Dirección/)).toBeInTheDocument();
+  });
+
+  it('coordinación compara por PPA sin decisión y sin configurar parámetros', async () => {
+    const llamadas = simularApi({
+      ...rutasSolicitudes(sesionCon('COORDINACION', ['COMPARAR_CASOS_ESPECIALES'])),
+      'GET /api/casos-especiales/cupos': () => ({
+        status: 200,
+        body: { periodo: '2027-1', vigentes: [], historial: [] },
+      }),
+      'GET /api/casos-especiales/comparacion': () => ({
+        status: 200,
+        body: {
+          periodo: '2027-1',
+          orden: 'PPA_DESCENDENTE',
+          aviso: 'Vista de apoyo. El orden no admite, rechaza ni prioriza.',
+          limiteVigente: LIMITE.vigente,
+          totalSolicitudes: 2,
+          solicitudesSinPpa: 1,
+          solicitudes: [
+            {
+              posicion: 1,
+              solicitudId: 7,
+              estudianteNombre: 'Estudiante con PPA bajo',
+              estudianteRegistro: null,
+              ppa: 45,
+              empatePpa: false,
+              fechaRecepcion: '2026-12-01',
+              materias: [{ materia: 'MAT-1', grupo: null }],
+              limiteMaterias: null,
+              indicadores,
+            },
+            {
+              posicion: 2,
+              solicitudId: 8,
+              estudianteNombre: 'Estudiante sin PPA',
+              estudianteRegistro: null,
+              ppa: null,
+              empatePpa: false,
+              fechaRecepcion: '2026-12-02',
+              materias: [],
+              limiteMaterias: null,
+              indicadores,
+            },
+          ],
+          materias: [
+            {
+              materia: 'MAT-1',
+              grupo: null,
+              solicitudes: 1,
+              cuposDisponibles: null,
+              origenCupos: null,
+              cuposRegistradosEn: null,
+            },
+          ],
+        },
+      }),
+    });
+    const usuario = userEvent.setup();
+    render(<App />);
+
+    await usuario.click(await screen.findByRole('link', { name: 'Solicitudes' }));
+    await usuario.click(await screen.findByRole('tab', { name: 'Casos especiales' }));
+    await usuario.type(screen.getByLabelText('Periodo'), '2027-1');
+    await usuario.click(screen.getByRole('button', { name: 'Consultar' }));
+
+    expect(await screen.findByText(/no admite, rechaza ni prioriza/)).toBeInTheDocument();
+    const tabla = screen.getByRole('table', { name: /Solicitudes del periodo 2027-1/ });
+    expect(within(tabla).getByText('Estudiante con PPA bajo')).toBeInTheDocument();
+    expect(within(tabla).getByText('Sin PPA')).toBeInTheDocument();
+    expect(screen.getByText('Sin dato registrado')).toBeInTheDocument();
+    expect(
+      llamadas.some((l) =>
+        l.clave.startsWith('GET /api/casos-especiales/comparacion?periodo=2027-1'),
+      ),
+    ).toBe(true);
+    // Sin permisos de Dirección: no hay formularios de límite ni de cupos.
+    expect(
+      screen.queryByRole('form', { name: 'Cambiar límite de materias' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('form', { name: 'Registrar cupo de referencia' }),
+    ).not.toBeInTheDocument();
+    // Ninguna operación de escritura se envió al comparar.
+    expect(llamadas.some((l) => l.clave.startsWith('POST'))).toBe(false);
+  });
+
+  it('secretaría no ve la comparación; el director ve el formulario del límite', async () => {
+    simularApi(rutasSolicitudes(sesionCon('SECRETARIA', [])));
+    const usuario = userEvent.setup();
+    const { unmount } = render(<App />);
+    await usuario.click(await screen.findByRole('link', { name: 'Solicitudes' }));
+    await usuario.click(await screen.findByRole('tab', { name: 'Casos especiales' }));
+    expect(await screen.findByText(/disponible para Dirección y Coordinación/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Ordenar por')).not.toBeInTheDocument();
+    unmount();
+
+    simularApi(
+      rutasSolicitudes(
+        sesionCon('DIRECTOR', [
+          'COMPARAR_CASOS_ESPECIALES',
+          'CONFIGURAR_LIMITE_MATERIAS',
+          'REGISTRAR_CUPOS_REFERENCIA',
+        ]),
+      ),
+    );
+    render(<App />);
+    await usuario.click(await screen.findByRole('link', { name: 'Solicitudes' }));
+    await usuario.click(await screen.findByRole('tab', { name: 'Casos especiales' }));
+    expect(
+      await screen.findByRole('form', { name: 'Cambiar límite de materias' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('form', { name: 'Registrar cupo de referencia' })).toBeInTheDocument();
+    expect(await screen.findByText(/Valor inicial/)).toBeInTheDocument();
   });
 });

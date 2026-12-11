@@ -8,7 +8,9 @@ import {
   type NuevaCorrespondencia,
   type TipoCorrespondencia,
 } from '../../api/correspondencia.ts';
+import EncabezadoPagina, { type Miga } from '../EncabezadoPagina.tsx';
 import MensajeError from '../MensajeError.tsx';
+import { useAvisoCambios } from '../navegacion.tsx';
 import { useManejoErrores } from '../useManejoErrores.ts';
 
 interface Props {
@@ -16,6 +18,8 @@ interface Props {
   reiterativaDe?: number;
   onGuardado: (detalle: DetalleCorrespondencia) => void;
   onCancelar: () => void;
+  /** Ruta de navegación hasta la pantalla anterior. */
+  migas?: Miga[];
   onSesionTerminada: (error: ErrorApi) => void;
 }
 
@@ -41,13 +45,17 @@ export default function FormularioCorrespondencia({
   reiterativaDe,
   onGuardado,
   onCancelar,
+  migas,
   onSesionTerminada,
 }: Readonly<Props>) {
   const esReiterativa = reiterativaDe !== undefined;
-  const [datos, setDatos] = useState<NuevaCorrespondencia>({
+  const [inicial] = useState<NuevaCorrespondencia>({
     ...VACIO,
     tipo: esReiterativa ? 'EMITIDA' : 'RECIBIDA',
   });
+  const [datos, setDatos] = useState(inicial);
+  const sucio = JSON.stringify(datos) !== JSON.stringify(inicial);
+  const { aviso, liberar } = useAvisoCambios(sucio);
   const [guardando, setGuardando] = useState(false);
   const { error, setError, manejar } = useManejoErrores(onSesionTerminada);
 
@@ -77,22 +85,21 @@ export default function FormularioCorrespondencia({
     setError(undefined);
     setGuardando(true);
     try {
-      if (reiterativaDe !== undefined) {
-        onGuardado(
-          await registrarReiterativa(reiterativaDe, {
-            referenciaExterna: datos.referenciaExterna,
-            asunto: datos.asunto,
-            resumen: datos.resumen,
-            destinatario: datos.destinatario,
-            unidadRelacionada: datos.unidadRelacionada,
-            fechaDocumento: datos.fechaDocumento,
-            fechaEmision: datos.fechaEmision,
-            fechaSeguimiento: datos.fechaSeguimiento,
-          }),
-        );
-      } else {
-        onGuardado(await registrarCorrespondencia(datos));
-      }
+      const guardado =
+        reiterativaDe === undefined
+          ? await registrarCorrespondencia(datos)
+          : await registrarReiterativa(reiterativaDe, {
+              referenciaExterna: datos.referenciaExterna,
+              asunto: datos.asunto,
+              resumen: datos.resumen,
+              destinatario: datos.destinatario,
+              unidadRelacionada: datos.unidadRelacionada,
+              fechaDocumento: datos.fechaDocumento,
+              fechaEmision: datos.fechaEmision,
+              fechaSeguimiento: datos.fechaSeguimiento,
+            });
+      liberar();
+      onGuardado(guardado);
     } catch (e) {
       manejar(e);
     } finally {
@@ -103,15 +110,17 @@ export default function FormularioCorrespondencia({
   const titulo = esReiterativa ? `Reiterativa del oficio N.º ${reiterativaDe}` : 'Registrar oficio';
 
   return (
-    <section aria-labelledby="titulo-formulario" className="seccion">
-      <div className="seccion__encabezado">
-        <h2 id="titulo-formulario">{titulo}</h2>
-        <p className="nota">
-          {esReiterativa
+    <div className="seccion">
+      {aviso}
+      <EncabezadoPagina
+        titulo={titulo}
+        migas={migas}
+        descripcion={
+          esReiterativa
             ? 'Se registra como oficio emitido relacionado con el original. El sistema no la envía.'
-            : 'Los campos marcados como obligatorios son un criterio provisional, sujeto a validación de Secretaría y Dirección. La fecha de registro la asigna el sistema.'}
-        </p>
-      </div>
+            : 'Los campos marcados como obligatorios son un criterio provisional, sujeto a validación de Secretaría y Dirección. La fecha de registro la asigna el sistema.'
+        }
+      />
 
       <form className="tarjeta formulario formulario--ancho" onSubmit={guardar} aria-label={titulo}>
         {!esReiterativa && (
@@ -225,15 +234,15 @@ export default function FormularioCorrespondencia({
         <MensajeError error={error} />
 
         <div className="formulario__acciones">
-          <button type="button" className="boton boton--secundario" onClick={onCancelar}>
-            Cancelar
-          </button>
           <button type="submit" className="boton boton--primario" disabled={guardando}>
             {guardando && <span className="indicador-carga" aria-hidden="true" />}
             {esReiterativa ? 'Registrar reiterativa' : 'Registrar oficio'}
           </button>
+          <button type="button" className="boton boton--secundario" onClick={onCancelar}>
+            Cancelar
+          </button>
         </div>
       </form>
-    </section>
+    </div>
   );
 }

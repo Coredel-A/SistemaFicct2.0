@@ -1,8 +1,12 @@
 /** Utilidades de presentación (sin dependencias externas). */
 
+// dd/mm/aaaa hh:mm (estándares §3.6): año con cuatro cifras y hora de 24 horas.
 const FECHA_HORA = new Intl.DateTimeFormat('es-BO', {
-  dateStyle: 'short',
-  timeStyle: 'short',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
   hourCycle: 'h23',
 });
 
@@ -16,7 +20,7 @@ export function fecha(iso: string | null | undefined): string {
 export function fechaHora(iso: string | null | undefined): string {
   if (!iso) return '—';
   const valor = new Date(iso);
-  return Number.isNaN(valor.getTime()) ? iso : FECHA_HORA.format(valor);
+  return Number.isNaN(valor.getTime()) ? iso : FECHA_HORA.format(valor).replace(',', '');
 }
 
 export function tamano(bytes: number): string {

@@ -11,10 +11,12 @@ Esta matriz orienta el orden de integración del plan de [IMPLEMENTATION_ROADMAP
 | Decisiones de arranque | Validación de permisos iniciales, stack/versiones, autenticación, archivos y herramientas | Esqueleto reproducible y pruebas automáticas |
 | MOD-01 Acceso/auditoría | Decisiones de arranque | Autorización trazable para todo módulo y protección inicial de postulantes |
 | MOD-02 Correspondencia + MOD-03 Documentos | MOD-01, decisión de almacenamiento de archivos | Oficios, expedientes y documentos enlazables; base de OCR/importación futura |
-| MOD-04 Solicitudes/trámites + MOD-05 Casos especiales | MOD-01, MOD-03, catálogos y ventanas versionadas | Flujos humanos y registro de resultados externos; entrada a reportes/alertas |
-| MOD-06 Planificación + MOD-07 Mesas/cursos + MOD-08 Planes/migraciones | MOD-01, catálogos académicos y calendarios autorizados | Oferta histórica, inscripción/solicitudes asistidas y datos para descriptivos |
-| MOD-09 Cobertura docente | MOD-06; datos de cobertura disponibles | Gestión de vacantes y antecedentes de cobertura, sin sustituir RR.HH. |
-| MOD-10 Postulantes docentes | MOD-01, MOD-03 y permiso reforzado de CV | Convocatorias y postulaciones manuales con confidencialidad |
+| MOD-04 Solicitudes/trámites + MOD-05 Casos especiales | MOD-01, MOD-03, catálogos y ventanas versionadas | Flujos humanos y registro de resultados externos; entrada a reportes/alertas. Un directorio interno de estudiantes para enlazar solicitudes es una mejora posterior al cierre del Incremento 3, no una dependencia del trabajo actual |
+| MOD-08 Planes de estudio y migraciones | MOD-01 y fuente curricular oficial | Malla por carrera y versión, materias por semestre, electivas, prerrequisitos y visualización; alimenta MOD-06 y migraciones MOD-04/MOD-05 |
+| MOD-09 Directorio y cobertura docente | MOD-01 y fuente institucional validada de docentes activos | Catálogo de docentes elegibles para asignación y registro de coberturas; no sustituye RR.HH. |
+| MOD-06 Planificación y oferta académica | MOD-01, MOD-08, MOD-09 y calendario académico/periodos autorizados | Ofertas históricas por periodo con grupos, docentes, sesiones horarias y capacidad contextual; apoya MOD-04/MOD-05 después de completar Incremento 3 |
+| MOD-07 Mesas/cursos | MOD-08 para seleccionar materias; MOD-06/MOD-09 como referencias disponibles para programar sesiones/docentes; calendario y autorizaciones de autoridades | Programación y borrador revisable de lista de mesa examinadora, además de procesos diferenciados de mesa extraordinaria y curso de verano. La inscripción sigue en CPD |
+| MOD-10 Postulantes docentes | MOD-01, MOD-03, permiso reforzado de CV y campañas definidas | Convocatorias y postulaciones manuales con confidencialidad; conversión a MOD-09 solo tras confirmación institucional |
 | MOD-11 POA + MOD-12 Memoria institucional | MOD-01, MOD-03 y definición de campos mínimos | Comparaciones, historial y reportes institucionales |
 | MOD-13 OCR/importación | MOD-03, contrato de archivos, muestras autorizadas por formato | Texto y datos candidatos sujetos a revisión |
 | MOD-14 Búsqueda/asistente | Índices de datos autorizados; para documentos, MOD-13 validado | Búsqueda y asistente con referencias a fuentes |
@@ -37,6 +39,11 @@ Esta matriz orienta el orden de integración del plan de [IMPLEMENTATION_ROADMAP
 
 - Los módulos pueden desarrollarse en paralelo solo si sus contratos y decisiones están acordados y no comparten archivos con cambios conflictivos.
 - Para datos del CPD, campus, Consejo, correo oficial o “ANSI”, la dependencia externa se modela como envío/recepción manual hasta aprobación de integración.
+- MOD-08 define la malla/estructura curricular; MOD-06 es la oferta concreta de grupos por periodo. No confundir semestre sugerido de una materia con el periodo académico en que realmente se abre.
+- MOD-09 ofrece docentes activos como referencia; MOD-10 conserva candidatos/CV y campañas. La oferta histórica no prueba por sí sola el estado laboral vigente.
+- MOD-06 depende de MOD-08, MOD-09 y del calendario oficial. Las advertencias de choque de horario/capacidad son consultivas.
+- MOD-07 puede reutilizar materias de MOD-08 y datos de MOD-06/MOD-09 para preparar una mesa examinadora, pero no determina elegibilidad ni registra la inscripción de estudiantes; confirmar esos extremos con Dirección/CPD.
+- El directorio interno de estudiantes es una dependencia futura para enlazar solicitudes de MOD-04/MOD-05; definirlo después de cerrar Incremento 3 sin reescribir ahora sus registros ni formularios.
 - El fallo de OCR/importación/analítica/RPA/asistente no bloquea la operación manual.
 - Un módulo no consume datos sensibles de otro sin permiso explícito y verificado en backend.
 - La precedencia no convierte una función de fase posterior en descartada del alcance objetivo.

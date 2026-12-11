@@ -34,7 +34,132 @@ public enum Permiso {
    * tiene:</strong> la matriz vigente no autoriza la anulación; queda denegada hasta que
    * Dirección/Secretaría definan quién puede anular.
    */
-  ANULAR_CORRESPONDENCIA;
+  ANULAR_CORRESPONDENCIA,
+
+  /**
+   * Consultar solicitudes estudiantiles y casos especiales, su historial, adjuntos, el catálogo de
+   * requisitos, el límite de materias vigente y su historial, y los cupos de referencia (CU-12;
+   * fila "Trámites y casos especiales" y "Parámetros críticos y catálogos globales: consultar").
+   */
+  CONSULTAR_SOLICITUDES,
+
+  /**
+   * Registrar solicitudes recibidas, observaciones, actuaciones, documentos, derivaciones y
+   * respuestas externas (CU-09, CU-34). Registrar no es aprobar: no incluye decisiones.
+   */
+  REGISTRAR_SOLICITUDES,
+
+  /**
+   * Ver la comparación de casos especiales por PPA y cupos (CU-15). Solo apoyo a la deliberación:
+   * no admite, rechaza ni prioriza. Corresponde a "gestionar y revisar casos".
+   */
+  COMPARAR_CASOS_ESPECIALES,
+
+  /**
+   * Registrar versiones del catálogo de requisitos por tipo de trámite (CU-13; catálogo global).
+   */
+  ADMINISTRAR_CATALOGO_REQUISITOS,
+
+  /** Cambiar el límite provisional de materias de casos especiales con historial (CU-14). */
+  CONFIGURAR_LIMITE_MATERIAS,
+
+  /** Registrar cupos disponibles de referencia por periodo/materia/grupo con su origen (CU-16). */
+  REGISTRAR_CUPOS_REFERENCIA,
+
+  /**
+   * Consultar las versiones de la malla curricular y su vista por semestre (Incremento 4, MOD-08;
+   * CU-18 y CU-20 en consulta). Fila "Planificación, mesas, cursos, migraciones y cobertura
+   * docente": los tres perfiles consultan.
+   */
+  CONSULTAR_MALLA,
+
+  /**
+   * Registrar una versión completa de la malla curricular (CU-18: "Dirección administra la malla
+   * como propuesta inicial"). Los permisos de revisión/publicación siguen pendientes (DEC-F-023).
+   */
+  ADMINISTRAR_MALLA,
+
+  /**
+   * Consultar el directorio mínimo de docentes activos y su historial de vigencias (Incremento 4,
+   * MOD-09; CU-18 en lo relativo a docentes). No incluye postulantes ni CV (MOD-10).
+   */
+  CONSULTAR_DOCENTES,
+
+  /**
+   * Registrar docentes en el directorio y eventos de vigencia con su fuente. Base provisional: fila
+   * "Planificación … y cobertura docente" (Director y Coordinación crean y actualizan); los
+   * permisos definitivos están pendientes (DEC-F-024).
+   */
+  ADMINISTRAR_DOCENTES,
+
+  /** Consultar las ofertas por periodo, sus grupos, sesiones y advertencias (MOD-06; CU-18). */
+  CONSULTAR_OFERTA,
+
+  /**
+   * Registrar una versión de oferta de un periodo, también a partir de otra (MOD-06; CU-17, CU-18;
+   * RF-17, RF-18). Base provisional: Director y Coordinación. La publicación no existe (DEC-F-023).
+   */
+  REGISTRAR_OFERTA,
+
+  /**
+   * Registrar una corrección (versión nueva) de una oferta cuyo periodo está en curso; exige el
+   * código del oficio al CPD. Solo Director (validado el 2026-12-11: las correcciones posteriores
+   * requieren su autorización).
+   */
+  CORREGIR_OFERTA_EN_CURSO,
+
+  /**
+   * Consultar los registros de mesa examinadora, mesa extraordinaria y curso de verano, sus
+   * versiones, documentos de autorización y vista previa imprimible (MOD-07; RF-19, CU-19
+   * parciales).
+   */
+  CONSULTAR_MESAS_Y_CURSOS,
+
+  /**
+   * Registrar mesa examinadora, mesa extraordinaria y curso de verano y sus versiones (MOD-07;
+   * RF-19, CU-19 parciales). Base provisional: Director y Coordinación, fila "Planificación,
+   * mesas…". Los permisos definitivos siguen pendientes (DEC-F-017); no hay publicación.
+   */
+  REGISTRAR_MESAS_Y_CURSOS,
+
+  /** Buscar las cartas con que los estudiantes piden mesa extraordinaria (MOD-07; CU-19). */
+  CONSULTAR_CARTAS_MESA,
+
+  /**
+   * Registrar cartas de mesa extraordinaria. Los tres perfiles, confirmado por el usuario; los
+   * planes los registran solo Director y Coordinación.
+   */
+  REGISTRAR_CARTAS_MESA,
+
+  /** Consultar interinatos, suplencias y años sabáticos (MOD-09; DEC-F-018 provisional). */
+  CONSULTAR_COBERTURA,
+
+  /**
+   * Registrar coberturas docentes y sus cambios de estado. Fila "Planificación … y cobertura
+   * docente": Director y Coordinación. Registrar no es designar.
+   */
+  REGISTRAR_COBERTURA,
+
+  /**
+   * Consultar convocatorias de postulantes docentes, sus criterios y las postulaciones recibidas
+   * (Incremento 5, MOD-10; RF-21, CU-21). Fila "Postulantes docentes y currículums": solo Director
+   * en la propuesta V1. Separado del directorio de docentes activos (MOD-09).
+   */
+  CONSULTAR_POSTULANTES,
+
+  /**
+   * Registrar convocatorias con sus fechas y criterios, y postulaciones recibidas por correo
+   * (DEC-F-014: carga manual por Dirección). Si otro perfil puede registrar datos no sensibles
+   * sigue pendiente de validación.
+   */
+  REGISTRAR_POSTULANTES,
+
+  /**
+   * Asociar y descargar el CV completo de una postulación (DEC-F-014: "solo Dirección verá el CV
+   * completo"). Se separa de {@link #CONSULTAR_POSTULANTES} para que una futura apertura de datos
+   * mínimos a otros perfiles no les dé acceso al CV.
+   */
+  GESTIONAR_CV_POSTULANTES;
 
   /** Autoridad de Spring Security asociada (por ejemplo, {@code PERM_ADMINISTRAR_CUENTAS}). */
   public String autoridad() {

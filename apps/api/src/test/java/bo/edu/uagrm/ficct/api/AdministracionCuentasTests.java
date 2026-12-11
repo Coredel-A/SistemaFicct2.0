@@ -95,8 +95,10 @@ class AdministracionCuentasTests extends PruebaIntegracionApi {
   void elDirectorListaCuentasSinExponerHashes() throws Exception {
     mvc.perform(get("/api/cuentas").session(sesionDe(Perfil.DIRECTOR)))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$").isArray())
-        .andExpect(jsonPath("$[0].hashContrasena").doesNotExist());
+        .andExpect(jsonPath("$.elementos").isArray())
+        .andExpect(jsonPath("$.pagina").value(0))
+        .andExpect(jsonPath("$.tamano").value(20))
+        .andExpect(jsonPath("$.elementos[0].hashContrasena").doesNotExist());
   }
 
   @Test
@@ -244,6 +246,6 @@ class AdministracionCuentasTests extends PruebaIntegracionApi {
                 usuario,
                 "127.0.0.1"))
         .isInstanceOf(AccessDeniedException.class);
-    assertThatThrownBy(cuentaService::listar).isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> cuentaService.listar(0, 20)).isInstanceOf(AccessDeniedException.class);
   }
 }

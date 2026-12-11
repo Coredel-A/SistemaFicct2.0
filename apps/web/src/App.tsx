@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createBrowserRouter, RouterProvider } from 'react-router';
 import { fetchApiHealth, type ApiHealth } from './apiHealth.ts';
 import { obtenerSesion, type Sesion } from './api/autenticacion.ts';
 import type { ErrorApi } from './api/cliente.ts';
@@ -14,9 +15,33 @@ type Estado =
   | { tipo: 'anonimo'; aviso?: string }
   | { tipo: 'autenticado'; sesion: Sesion };
 
+interface DatosPanel {
+  sesion: Sesion;
+  estadoApi: ReactNode;
+  onSesionCerrada: () => void;
+  onSesionTerminada: (error: ErrorApi) => void;
+}
+
+/** La sesión llega al panel por contexto: las rutas se crean una sola vez. */
+const ContextoPanel = createContext<DatosPanel | null>(null);
+
+function PanelConSesion() {
+  const datos = useContext(ContextoPanel);
+  return datos ? <Panel {...datos} /> : null;
+}
+
+/**
+ * Cada sección y registro tiene su dirección (ADR-014): recargar o compartir el enlace conserva la
+ * pantalla. Sin sesión se muestra el inicio de sesión y, al entrar, se vuelve a esa dirección.
+ */
+function crearRutas() {
+  return createBrowserRouter([{ path: '*', element: <PanelConSesion /> }]);
+}
+
 export default function App() {
   const [health, setHealth] = useState<ApiHealth>('cargando');
   const [estado, setEstado] = useState<Estado>({ tipo: 'cargando' });
+  const [rutas] = useState(crearRutas);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -58,17 +83,24 @@ export default function App() {
   const sesionTerminada = useCallback((error: ErrorApi) => {
     setEstado({ tipo: 'anonimo', aviso: error.message });
   }, []);
+  const sesionCerrada = useCallback(() => {
+    setEstado({ tipo: 'anonimo', aviso: 'Sesión cerrada.' });
+  }, []);
 
   const estadoApi = (invertido?: boolean) => <EstadoApi health={health} invertido={invertido} />;
 
   if (estado.tipo === 'autenticado') {
     return (
-      <Panel
-        sesion={estado.sesion}
-        estadoApi={estadoApi(true)}
-        onSesionCerrada={() => setEstado({ tipo: 'anonimo', aviso: 'Sesión cerrada.' })}
-        onSesionTerminada={sesionTerminada}
-      />
+      <ContextoPanel.Provider
+        value={{
+          sesion: estado.sesion,
+          estadoApi: estadoApi(true),
+          onSesionCerrada: sesionCerrada,
+          onSesionTerminada: sesionTerminada,
+        }}
+      >
+        <RouterProvider router={rutas} />
+      </ContextoPanel.Provider>
     );
   }
 

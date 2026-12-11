@@ -8,19 +8,18 @@
 
 ---
 
-## 1. Criterios de Aceptación Globales (Definition of Done - DoD)
+## 1. Definición de terminado (Definition of Done)
 
-Para que una tarea o módulo se marque como completado en `IMPLEMENTATION_TRACKER.md`, debe cumplir estrictamente:
-1. **Compilación Limpia:** 0 errores de compilación en Java 17, 0 errores de sintaxis en Python 3.10 y 0 errores de tipo en TypeScript (`tsc --noEmit`).
-2. **Cobertura de Pruebas:**
-   * Pruebas unitarias para todas las reglas de negocio y transiciones de estado.
-   * Pruebas de integración para endpoints asegurados con roles JWT y RBAC.
-   * Pruebas de contrato para la comunicación interna entre Spring Boot y FastAPI.
-3. **Guardarraíles de Negocio Verificados:**
-   * No existen transiciones ilegales en la Máquina de Estados de trámites.
-   * La bitácora de auditoría registra toda mutación de datos.
-   * El texto OCR extraído nace en estado `PENDIENTE_VALIDACION` y no se indexa en `tsvector` hasta su validación humana.
-   * Los modelos solo se activarán conforme a criterios de evaluación aprobados para datos y propósito concretos.
+Vigente desde el 2026-12-11; sustituye la heredada (Java 17, JWT, máquina de estados universal y contratos con FastAPI), contraria a ADR-010, ADR-011 y DEC-T-005.
+
+Una tarea se marca `Lista` en [IMPLEMENTATION_TRACKER.md](./IMPLEMENTATION_TRACKER.md) cuando:
+
+1. **Requisitos:** identifica sus RF/CU y cumple sus criterios, sin codificar decisiones pendientes.
+2. **API:** `./mvnw -B verify` sin fallos, con pruebas de autorización permitida y denegada.
+3. **Web:** `lint`, `format:check`, `typecheck`, `test` y `build` sin errores.
+4. **Interfaz:** cumple CA-16 si cambia lo que la persona ve o usa. **Funcionar no basta.**
+5. **Trazabilidad:** las operaciones sensibles se auditan y los resultados automáticos requieren validación humana.
+6. **Documentación:** ficha y tracker actualizados, con los límites conocidos.
 
 ---
 

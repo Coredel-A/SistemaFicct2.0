@@ -86,14 +86,25 @@ Incluye cambios de carrera, carrera paralela, cambio de residencia, traspasos y 
 
 ### 3.4. Planificación académica
 
-- Registrar periodos académicos, materias, grupos, horarios, docentes, modalidad autorizada para el periodo, capacidad planificada y cantidad de estudiantes cuando estos datos estén disponibles.
-- Usar una planificación anterior como referencia para crear la del siguiente periodo, sin sobrescribir el historial.
+- Mantener por separado el plan de estudios versionado y la oferta académica concreta de cada periodo.
+- Registrar versiones históricas de mallas por carrera; cada versión puede contener materias/códigos, ubicación semestral, electivas y relaciones de prerrequisito. Presentar la malla en una vista visual con semestres y dependencias, sin inferir reglas de admisión desde el diagrama.
+- Registrar periodos académicos, materias ofertadas, grupos, docentes asignados, horarios, modalidad autorizada y capacidad planificada; preservar el historial de ofertas.
+- Representar el horario de un grupo como una o varias sesiones con día y hora de inicio/fin, no como texto libre inseparable. La asignación de un docente a varios grupos o materias debe conservarse por oferta y periodo.
+- Usar una planificación/oferta anterior como referencia para crear la siguiente, sin sobrescribir ni modificar retrospectivamente la anterior.
+- Mostrar advertencias consultivas de posibles solapamientos horarios y capacidades; no cambiar asignaciones ni abrir/cerrar grupos automáticamente.
 - Registrar la modalidad como catálogo extensible. La oferta virtual en Sistemas queda fuera de operación inicial hasta resolver la diferencia entre aclaraciones anteriores y la reunión más reciente: hoy sería gestionada por Ingeniería Informática y se mencionó una posible eliminación hacia 2028.
 - Registrar materias compartidas y procesos diferentes de mesa examinadora, curso de verano y mesa extraordinaria.
+- Para mesa examinadora, permitir preparar una lista/comunicado revisable de materias y sesiones habilitadas para inscripción. Como referencia no normativa, una sesión puede mostrar sigla y nombre de materia, docente(s) comunicado(s), día/fecha, hora, aula y una observación sobre a quién aplica. Conservar la fuente y el periodo; no generar números oficiales, decidir elegibilidad ni inscribir estudiantes. La inscripción ordinaria se realiza en CPD.
 - Mostrar advertencias cuando los datos disponibles indiquen demanda superior a la capacidad o exista un tope autorizado.
 - Registrar propuestas de apertura de grupos, cambios y aprobaciones sin ejecutar cambios en el sistema central de forma automática.
 
 La capacidad no es una constante global: puede variar por materia, grupo, horario, docente y periodo. Los valores observados de 100 o 120 estudiantes no serán codificados como límites universales. Se registrará la capacidad planificada y, si aplica, el tope autorizado, junto con su contexto y vigencia.
+
+Como base de diseño provisional para el Incremento 4, el plan curricular (MOD-08), el directorio de docentes activos (capacidad base de MOD-09) y la oferta por periodo (MOD-06) son entidades distintas y versionadas. La Dirección registra/administra la malla; permisos de revisión/publicación y participación de Coordinación deben validarse. La versión histórica no se reemplaza al modificar la vigente. Los detalles de prerrequisitos (por ejemplo, si varias condiciones son simultáneas o alternativas) y de selección/completado de electivas no se fijan hasta contrastarlos con la fuente curricular oficial.
+
+El periodo académico debe seleccionarse como periodo institucional (por ejemplo, el identificador de una oferta como “1-2026”). El sistema podría sugerir un periodo a partir de la fecha usando ventanas configurables, pero no debe tratar enero-junio/julio-diciembre como regla confirmada ni confundir el periodo de recepción de una solicitud con el periodo académico solicitado/ofertado.
+
+El directorio de docentes activos no es una lista de postulantes: debe derivarse de una fuente institucional autorizada, conservar vigencias y no inferir condición laboral vigente desde una oferta histórica. Las campañas de postulantes y la carga manual de CV PDF pertenecen a MOD-10/Incremento 5; el CV completo permanece restringido a Dirección conforme a DEC-F-014. Las asignaciones de oferta son históricas por periodo. El PDF “Maestro de Ofeta 1-2026” sirve para analizar columnas y filas de oferta; el CSV `planificacion de horarios.csv` es una planificación personal y solo orienta la vista/calendario. Ninguno se considera automáticamente un catálogo oficial ni debe importarse sin verificación humana.
 
 Para una mesa examinadora, la Dirección parte de materias previstas, recibe un cronograma oficial, consulta la disponibilidad horaria de los docentes y remite una propuesta a CPD; la inscripción ordinaria de estudiantes se realiza en CPD. La mesa extraordinaria es individual: se presenta carta, se verifica provisionalmente que falten como máximo dos materias y la Dirección remite una lista al CPD. Un curso de verano se solicita al Consejo de Carreras; la decisión sobre docentes, horarios y grupos recae en las autoridades correspondientes. El sistema registra el trabajo y las respuestas, pero no suplanta los procesos externos.
 
@@ -211,10 +222,10 @@ Los requisitos siguientes consolidan y depuran el catálogo previo. “Primera v
 | RF-14 | El sistema deberá permitir configurar el límite provisional de cinco materias para solicitudes de casos especiales académicos, conservar su historial y mostrarlo como parámetro vigente. | Primera versión |
 | RF-15 | El sistema deberá mostrar el PPA como referencia de análisis y permitir ordenar solicitudes por PPA al cierre junto con los cupos disponibles, sin convertir el orden en decisión automática de admisión. | Primera versión |
 | RF-16 | El sistema deberá registrar topes autorizados de cupos asociados a materia, grupo, horario y periodo cuando corresponda, con origen, vigencia y responsable. | Primera versión |
-| RF-17 | El sistema deberá registrar planificación por periodo, materia, grupo, horario, docente, modalidad autorizada y capacidad, manteniendo el historial. El catálogo de modalidad será extensible; la oferta virtual en Sistemas requiere resolver DEC-F-010. | Primera versión presencial; virtual pendiente |
-| RF-18 | El sistema deberá permitir crear una planificación tomando otra como referencia, sin sobrescribir los registros históricos. | Primera versión |
-| RF-19 | El sistema deberá registrar materias compartidas, programación de mesas examinadoras, solicitudes de curso de verano y solicitudes individuales de mesa extraordinaria como flujos diferenciados. Para esta última se usará provisionalmente el criterio de hasta dos materias pendientes. | Primera versión / validar flujos |
-| RF-20 | El sistema deberá registrar migraciones entre planes y equivalencias aprobadas con periodo y observaciones. | Primera versión |
+| RF-17 | El sistema deberá registrar la oferta por periodo vinculando materias, grupos, docentes, sesiones de horario, modalidad autorizada y capacidad contextual, y conservar sus versiones históricas. El catálogo de modalidad será extensible; la oferta virtual en Sistemas requiere resolver DEC-F-010. | Primera versión presencial; virtual pendiente |
+| RF-18 | El sistema deberá permitir crear una planificación/oferta tomando otra como referencia, sin sobrescribir los registros históricos. | Primera versión |
+| RF-19 | El sistema deberá registrar materias compartidas, programar mesas examinadoras y preparar para revisión una lista/comunicado de materias y sesiones habilitadas para inscripción, con sigla, nombre, docente(s) comunicado(s), fecha/hora, aula y observación cuando corresponda; además, registrar por separado solicitudes de curso de verano y solicitudes individuales de mesa extraordinaria. La inscripción ordinaria a mesas se realiza en CPD. Para mesa extraordinaria se usará provisionalmente el criterio de hasta dos materias pendientes. | Primera versión por etapas; publicación, campos y flujos por validar |
+| RF-20 | El sistema deberá conservar versiones de planes de estudio por carrera, incluyendo materias, semestre, electivas y prerrequisitos; permitir consultar su estructura en una vista organizada por semestre; y registrar migraciones entre planes y equivalencias aprobadas con periodo y observaciones. | Primera versión por etapas; fuente y reglas curriculares por validar |
 | RF-21 | El sistema deberá administrar expedientes restringidos de postulantes docentes, convocatorias, requisitos por convocatoria, currículums y resultados comunicados; el acceso al CV completo será inicialmente exclusivo de Dirección. | Primera versión, acceso restringido |
 | RF-22 | El sistema deberá almacenar POA aprobados, actividades y estados de ejecución, y permitir generar comparaciones y reportes sin reemplazar la elaboración contable. | Primera versión |
 | RF-23 | El sistema deberá registrar datos de titulados, actas, trabajos de grado, investigación, pasantías, trabajo dirigido, eventos, asistentes y certificados asociados cuando corresponda, para consulta y estadísticas. | Primera versión, por etapas |
@@ -233,8 +244,8 @@ Los requisitos siguientes consolidan y depuran el catálogo previo. “Primera v
 
 | ID | Requisito no funcional |
 |---|---|
-| RNF-01 | La aplicación será web adaptable y optimizada para equipos de oficina y laptops. |
-| RNF-02 | La interfaz deberá mantener navegación consistente, etiquetas accesibles, foco visible y uso básico mediante teclado. |
+| RNF-01 | La aplicación será web adaptable y optimizada para equipos de oficina y laptops. Se verifica según las resoluciones de [FRONTEND_UI_UX_STANDARDS.md](./design/FRONTEND_UI_UX_STANDARDS.md), §6. |
+| RNF-02 | La interfaz deberá mantener navegación consistente, etiquetas accesibles, foco visible y uso básico mediante teclado. Se verifica con la lista de revisión visual de [FRONTEND_UI_UX_STANDARDS.md](./design/FRONTEND_UI_UX_STANDARDS.md), §7 (CA-16). |
 | RNF-03 | Toda autorización se verificará en el backend en cada operación protegida; ocultar controles en la interfaz no será suficiente. |
 | RNF-04 | Las contraseñas se almacenarán mediante un algoritmo de hash adaptativo y sal; nunca en texto claro. El algoritmo y parámetros se documentarán en la configuración técnica. |
 | RNF-05 | La comunicación de producción entre cliente y servicios se realizará mediante HTTPS con una configuración TLS segura y mantenida. |
@@ -274,10 +285,10 @@ Los casos de uso siguientes identifican la interacción principal. Los casos pri
 | CU-14 | Configurar y consultar el parámetro provisional de cinco materias para casos especiales académicos | Director configura; Coordinación consulta/aplica según proceso | Primera versión; propuesta revisable |
 | CU-15 | Registrar o consultar PPA como referencia y ordenar solicitudes para análisis humano junto con cupos disponibles | Personal interno según matriz inicial | Primera versión |
 | CU-16 | Registrar un tope autorizado de cupos y consultar su vigencia | Director configura; Coordinación consulta y registra según proceso | Primera versión; propuesta revisable |
-| CU-17 | Crear planificación de un periodo desde una previa y registrar el cronograma/autorización recibidos | Personal interno según matriz por validar | Primera versión |
-| CU-18 | Gestionar materias, grupos, horarios, docentes y capacidades en modalidades autorizadas | Personal interno según matriz por validar | Primera versión; oferta virtual pendiente |
-| CU-19 | Registrar materias compartidas y gestionar por separado mesa examinadora, mesa extraordinaria y curso de verano | Personal interno según matriz por validar | Primera versión / flujos por validar |
-| CU-20 | Registrar migración entre planes y equivalencias | Coordinador/a, Director | Primera versión |
+| CU-17 | Crear planificación de oferta de un periodo desde una previa y registrar el cronograma/autorización recibidos | Personal interno según matriz por validar | Primera versión |
+| CU-18 | Administrar/consultar la malla curricular versionada, visualizar su estructura por semestre y gestionar materias ofertadas, grupos, docentes, sesiones de horario y capacidades | Personal interno según matriz por validar; Dirección administra la malla como propuesta inicial | Primera versión; oferta virtual pendiente |
+| CU-19 | Registrar materias compartidas; programar sesiones de mesa examinadora y preparar su lista/comunicado revisable (materia, docente(s), fecha/hora, aula y observación); gestionar por separado mesa extraordinaria y curso de verano | Personal interno según matriz por validar; estudiantes se inscriben en CPD | Primera versión por etapas; publicación y flujos por validar |
+| CU-20 | Consultar versiones de planes de estudio y registrar migración entre planes y equivalencias | Coordinador/a, Director | Primera versión por etapas |
 | CU-21 | Registrar convocatoria/postulación docente y documentación con acceso al CV completo restringido a Dirección | Dirección; permisos de datos mínimos por validar | Primera versión, restringido |
 | CU-22 | Consultar y actualizar seguimiento de POA | Director; Coordinador/a según permiso | Primera versión |
 | CU-23 | Registrar titulados, actas, trabajos, pasantías, eventos, asistentes y certificados asociados | Personal interno según matriz por validar | Primera versión / por etapas |

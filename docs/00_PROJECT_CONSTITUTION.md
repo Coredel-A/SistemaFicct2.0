@@ -15,6 +15,7 @@ Los detalles concretos de versiones, librerías, almacenamiento, autenticación,
 - Estudiantes, docentes y unidades externas no tienen cuentas en el alcance actual; el personal interno registra sus solicitudes, documentos y respuestas.
 - OCR, importación asistida, analítica predictiva, RPA y asistente (incluida voz como capacidad objetivo) forman parte del alcance del proyecto. Su orden de construcción puede ser incremental, sin excluirlos del diseño.
 - Los componentes automatizados apoyan el trabajo y no sustituyen decisiones administrativas humanas.
+- La calidad de la interfaz es un requisito: una función con pantallas solo está terminada si, además de funcionar, cumple [FRONTEND_UI_UX_STANDARDS.md](./design/FRONTEND_UI_UX_STANDARDS.md).
 - El backend es responsable de aplicar autorización y registrar las operaciones sensibles; la interfaz no constituye un control de seguridad.
 
 Los roles, permisos detallados, tecnologías y mecanismos operativos se precisarán en sus documentos especializados y se validarán antes de considerarlos definitivos.
@@ -38,6 +39,9 @@ La arquitectura objetivo contempla una aplicación web interna, un backend trans
 > **Candidatos no aprobados:** Todas las versiones, herramientas y dependencias enumeradas en esta sección son opciones heredadas de diseño. No constituyen un stack aprobado, no deben copiarse a manifiestos y no autorizan la inicialización de servicios. La selección y sus versiones deben validarse y registrarse en un ADR antes de generar la base del software.
 
 ### 3.1. Frontend (`web-client`)
+
+> **Sustituido:** la lista siguiente se conserva como antecedente. Lo vigente está en [ARCHITECTURE_REACT_TS.md](./architecture/ARCHITECTURE_REACT_TS.md) (ADR-010, ADR-011 y ADR-014).
+
 * **Core:** React 18, TypeScript 5.x, Vite.
 * **Estilos y Componentes UI:** Tailwind CSS + `shadcn/ui` (Radix UI) + `lucide-react` (iconografía limpia e institucional).
 * **Gestión de Estado y Caché:**

@@ -121,6 +121,14 @@ Adjuntos (DEC-T-002, propuesta revisable):
 
 Nada se borra: los oficios, su historial, adjuntos y relaciones son de solo inserción (la base de datos lo impone). Los metadatos solo cambian mediante una corrección registrada (valor anterior y nuevo, motivo, actor y fecha). La anulación conserva el registro y no se revierte; en desarrollo ningún perfil tiene permiso para anular. Los respaldos del directorio de documentos y de la base no están automatizados en este repositorio.
 
+## Solicitudes estudiantiles y casos especiales (Incremento 3, primer recorrido)
+
+Sección **Solicitudes** del cliente web y API `/api/solicitudes`, `/api/tramites` y `/api/casos-especiales` ([FEAT-SOL-001](docs/modules/FEAT_SOL_001_SOLICITUDES_Y_CASOS_ESPECIALES.md)): registro interno de solicitudes (sin cuentas de estudiantes), catálogo versionado de requisitos, historial de observaciones y actuaciones, documentos (misma política de adjuntos que la correspondencia), derivaciones y respuestas externas diferenciadas, límite provisional de materias con historial (solo casos especiales) y comparación por PPA y cupos de referencia sin decisión automática. Migración `V4__solicitudes_y_casos_especiales.sql` (solo añade tablas). Todo es de solo inserción. No hay estados, decisiones, plazos ni corrección de solicitudes: dependen de decisiones pendientes listadas en la ficha.
+
+## Malla curricular versionada (Incremento 4, etapa MOD-08)
+
+Sección **Malla curricular** del cliente web y API `/api/mallas` ([FEAT-ACAD-001](docs/modules/FEAT_ACAD_001_MALLA_Y_OFERTA_ACADEMICA.md)). Permite registrar versiones completas de la malla de una carrera: fuente, vigencia declarada, materias por semestre, electivas y prerrequisitos según la fuente. También muestra una vista por semestre con flechas, leyenda y una tabla accesible de prerrequisitos. Los tres perfiles consultan; solo el Director registra. Las versiones son inmutables: un cambio se registra como versión nueva, que puede partir de otra sin modificarla. No se carga ninguna malla oficial, y el sistema no interpreta ni aplica las flechas ni las reglas de electivas. Migración `V5__malla_curricular.sql` (solo añade tablas).
+
 ## Validaciones
 
 Las mismas que ejecuta la CI:

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import type { ErrorApi } from '../../api/cliente.ts';
 import {
   actualizarSeguimiento,
@@ -13,13 +14,19 @@ import {
   registrarRespuesta,
   relacionarCorrespondencia,
   urlContenidoAdjunto,
+  type Actuacion,
   type CampoCorregible,
   type ConfiguracionAdjuntos,
   type DetalleCorrespondencia as Detalle,
 } from '../../api/correspondencia.ts';
 import { ETIQUETA_TIPO, fecha, fechaHora, tamano } from '../../formato.ts';
+import CajonFormulario from '../CajonFormulario.tsx';
+import { Campo, Datos, Etiqueta, LineaDeTiempo, type Hito } from '../comunes.tsx';
+import EncabezadoPagina from '../EncabezadoPagina.tsx';
 import MensajeError from '../MensajeError.tsx';
-import { useManejoErrores } from '../useManejoErrores.ts';
+import { busquedaGuardada, useNavegacionModulo } from '../navegacion.tsx';
+import { useNotificar } from '../useNotificar.ts';
+import { useManejoErrores, type ErrorMostrado } from '../useManejoErrores.ts';
 
 interface Props {
   id: number;
@@ -30,31 +37,31 @@ interface Props {
   puedeAnular: boolean;
   /** Usuario en sesión, para identificar los avisos asignados a esa persona. */
   usuarioId: number;
-  onVolver: () => void;
-  onAbrir: (id: number) => void;
-  onReiterativa: (id: number) => void;
   onSesionTerminada: (error: ErrorApi) => void;
 }
 
-/** Detalle, adjuntos, seguimiento, historial y relaciones de un oficio (CU-06, CU-07). */
+type Accion =
+  'actuacion' | 'respuesta' | 'corregir' | 'anular' | 'seguimiento' | 'adjunto' | 'relacion';
+
+/**
+ * Expediente de un oficio (CU-06, CU-07; patrón P2): el historial al centro, los datos y anexos al
+ * costado, y cada acción en un panel lateral, una a la vez.
+ */
 export default function DetalleCorrespondencia({
   id,
   puedeRegistrar,
   puedeCorregir,
   puedeAnular,
   usuarioId,
-  onVolver,
-  onAbrir,
-  onReiterativa,
   onSesionTerminada,
 }: Readonly<Props>) {
+  const { ir, ruta } = useNavegacionModulo();
+  const notificar = useNotificar();
   const [detalle, setDetalle] = useState<Detalle>();
   const [configuracion, setConfiguracion] = useState<ConfiguracionAdjuntos>();
-  const [confirmacion, setConfirmacion] = useState<string>();
   const [ocupado, setOcupado] = useState(false);
-  const [accion, setAccion] = useState<'corregir' | 'anular'>();
+  const [accion, setAccion] = useState<Accion>();
   const { error, setError, manejar } = useManejoErrores(onSesionTerminada);
-  const mensajes = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let vigente = true;
@@ -73,20 +80,25 @@ export default function DetalleCorrespondencia({
     };
   }, [id, manejar]);
 
-  useEffect(() => {
-    if (error || confirmacion) mensajes.current?.scrollIntoView?.({ block: 'nearest' });
-  }, [error, confirmacion]);
+  const abrir = (a: Accion) => {
+    setError(undefined);
+    setAccion(a);
+  };
+  const cerrar = () => {
+    setError(undefined);
+    setAccion(undefined);
+  };
 
-  /** Ejecuta una operación que devuelve el detalle actualizado. */
+  /** Ejecuta una operación que devuelve el detalle actualizado; si sale bien, cierra el panel. */
   const operar = useCallback(
     async (accion: () => Promise<Detalle | void>, mensajeExito: string): Promise<boolean> => {
       setError(undefined);
-      setConfirmacion(undefined);
       setOcupado(true);
       try {
         const resultado = await accion();
         setDetalle(resultado ?? (await detalleCorrespondencia(id)));
-        setConfirmacion(mensajeExito);
+        setAccion(undefined);
+        notificar(mensajeExito);
         return true;
       } catch (e) {
         manejar(e);
@@ -95,17 +107,19 @@ export default function DetalleCorrespondencia({
         setOcupado(false);
       }
     },
-    [id, manejar, setError],
+    [id, manejar, notificar, setError],
   );
+
+  const migas = [
+    { etiqueta: 'Correspondencia', ruta: ruta() + busquedaGuardada('correspondencia') },
+  ];
 
   if (detalle?.id !== id) {
     return (
-      <section className="seccion" aria-busy={!error}>
-        <button type="button" className="enlace" onClick={onVolver}>
-          ← Volver a la lista
-        </button>
+      <div className="seccion" aria-busy={!error}>
+        <EncabezadoPagina titulo={`Oficio N.º ${id}`} migas={migas} />
         {error ? <MensajeError error={error} /> : <p className="nota">Cargando…</p>}
-      </section>
+      </div>
     );
   }
 
@@ -113,60 +127,73 @@ export default function DetalleCorrespondencia({
   const anulado = detalle.anulacion !== null;
   // Un registro anulado se conserva para consulta y no admite más cambios.
   const editable = puedeRegistrar && !anulado;
+  const comun = { ocupado, error, onCerrar: cerrar };
 
   return (
-    <section aria-labelledby="titulo-detalle" className="seccion">
-      <button type="button" className="enlace" onClick={onVolver}>
-        ← Volver a la lista
-      </button>
-
-      <div className="seccion__encabezado seccion__encabezado--acciones">
-        <div>
-          <p className="sobretitulo">
+    <div className="seccion">
+      <EncabezadoPagina
+        migas={migas}
+        sobretitulo={
+          <>
             N.º interno {detalle.id} ·{' '}
-            <span className={`etiqueta etiqueta--${detalle.tipo.toLowerCase()}`}>
-              {ETIQUETA_TIPO[detalle.tipo]}
-            </span>
-          </p>
-          <h2 id="titulo-detalle">{detalle.asunto ?? 'Sin asunto'}</h2>
-          <p className="nota">
-            Registrado el {fechaHora(detalle.creadoEn)} por {detalle.creadoPor.nombreCompleto}
-          </p>
-        </div>
-        <div className="acciones-detalle">
-          {puedeCorregir && !anulado && (
-            <button
-              type="button"
-              className="boton boton--secundario"
-              aria-expanded={accion === 'corregir'}
-              onClick={() => setAccion(accion === 'corregir' ? undefined : 'corregir')}
-            >
-              Corregir datos
-            </button>
-          )}
-          {editable && (
-            <button
-              type="button"
-              className="boton boton--secundario"
-              onClick={() => onReiterativa(detalle.id)}
-            >
-              Registrar reiterativa
-            </button>
-          )}
-          {puedeAnular && !anulado && (
-            <button
-              type="button"
-              className="boton boton--peligro"
-              aria-expanded={accion === 'anular'}
-              onClick={() => setAccion(accion === 'anular' ? undefined : 'anular')}
-            >
-              Anular registro
-            </button>
-          )}
-        </div>
-      </div>
+            <Etiqueta tono="info">{ETIQUETA_TIPO[detalle.tipo]}</Etiqueta>
+            {anulado && <Etiqueta tono="apagada">Anulado</Etiqueta>}
+          </>
+        }
+        titulo={detalle.asunto ?? 'Sin asunto'}
+        descripcion={`Registrado el ${fechaHora(detalle.creadoEn)} por ${detalle.creadoPor.nombreCompleto}`}
+        acciones={
+          <>
+            {editable && (
+              <button
+                type="button"
+                className="boton boton--primario"
+                onClick={() => abrir('actuacion')}
+              >
+                Registrar actuación
+              </button>
+            )}
+            {editable && (
+              <button
+                type="button"
+                className="boton boton--secundario"
+                onClick={() => abrir('respuesta')}
+              >
+                Registrar respuesta externa
+              </button>
+            )}
+            {puedeCorregir && !anulado && (
+              <button
+                type="button"
+                className="boton boton--secundario"
+                onClick={() => abrir('corregir')}
+              >
+                Corregir datos
+              </button>
+            )}
+            {editable && (
+              <button
+                type="button"
+                className="boton boton--secundario"
+                onClick={() => ir(`/${detalle.id}/reiterativa`)}
+              >
+                Registrar reiterativa
+              </button>
+            )}
+            {puedeAnular && !anulado && (
+              <button
+                type="button"
+                className="boton boton--peligro"
+                onClick={() => abrir('anular')}
+              >
+                Anular registro
+              </button>
+            )}
+          </>
+        }
+      />
 
-      <div ref={mensajes} className="cuentas__mensajes">
+      <div className="detalle__avisos">
         {detalle.anulacion && (
           <div className="mensaje mensaje--anulado" role="note">
             <p className="mensaje__titulo">Registro anulado</p>
@@ -179,6 +206,12 @@ export default function DetalleCorrespondencia({
             </p>
           </div>
         )}
+        {detalle.alertaSeguimiento && (
+          <p className="mensaje mensaje--aviso">
+            La fecha de seguimiento ({fecha(detalle.fechaSeguimiento)}) se alcanzó y no hay una
+            respuesta registrada.
+          </p>
+        )}
         {detalle.camposMinimosFaltantes.length > 0 && (
           <p className="mensaje mensaje--aviso">
             Datos mínimos incompletos:{' '}
@@ -188,199 +221,92 @@ export default function DetalleCorrespondencia({
             . Se pueden completar con una corrección.
           </p>
         )}
-        {detalle.responsable && (
-          <p className="mensaje mensaje--info">
-            {detalle.responsable.id === usuarioId
-              ? 'Usted es responsable del seguimiento de este oficio.'
-              : `Responsable del seguimiento: ${detalle.responsable.nombreCompleto}.`}
-          </p>
-        )}
-        {detalle.alertaSeguimiento && (
-          <p className="mensaje mensaje--aviso">
-            La fecha de seguimiento ({fecha(detalle.fechaSeguimiento)}) se alcanzó y no hay una
-            respuesta registrada.
-          </p>
-        )}
-        {confirmacion && (
-          <p role="status" className="mensaje mensaje--exito">
-            {confirmacion}
-          </p>
-        )}
-        <MensajeError error={error} />
+        {!accion && <MensajeError error={error} />}
       </div>
 
       <div className="detalle__rejilla">
-        <div className="detalle__principal">
+        <section className="tarjeta detalle__principal" aria-labelledby="titulo-historial">
+          <h2 id="titulo-historial">Historial</h2>
+          <p className="nota nota--pequena">
+            Cada actuación, respuesta y corrección queda con quién y cuándo la registró.
+          </p>
+          <LineaDeTiempo
+            hitos={detalle.historial.map((h) =>
+              hito(h, adjuntoPorId, detalle.id, (otro) => ruta(`/${otro}`)),
+            )}
+          />
+        </section>
+
+        <aside className="detalle__lateral" aria-label="Datos del oficio">
           <section className="tarjeta" aria-labelledby="titulo-datos">
-            <h3 id="titulo-datos">Datos del documento</h3>
-            <dl className="datos">
-              <Dato etiqueta="Referencia" valor={detalle.referenciaExterna} />
-              <Dato etiqueta="Fecha de registro" valor={fechaHora(detalle.creadoEn)} />
-              <Dato etiqueta="Fecha del documento" valor={fecha(detalle.fechaDocumento)} />
-              {detalle.tipo === 'RECIBIDA' ? (
-                <Dato etiqueta="Fecha de recepción" valor={fecha(detalle.fechaRecepcion)} />
-              ) : (
-                <Dato etiqueta="Fecha de emisión" valor={fecha(detalle.fechaEmision)} />
-              )}
-              <Dato etiqueta="Origen o remitente" valor={detalle.remitente} />
-              <Dato etiqueta="Destino o destinatario" valor={detalle.destinatario} />
-              <Dato etiqueta="Unidad relacionada" valor={detalle.unidadRelacionada} />
-              <Dato
-                etiqueta="Respuesta"
-                valor={
-                  detalle.respuestaRegistradaEn
-                    ? `Registrada el ${fechaHora(detalle.respuestaRegistradaEn)}`
-                    : 'Sin respuesta registrada'
-                }
-              />
-            </dl>
+            <h2 id="titulo-datos">Datos del documento</h2>
+            <Datos
+              filas={[
+                ['Referencia', detalle.referenciaExterna],
+                ['Fecha de registro', fechaHora(detalle.creadoEn)],
+                ['Fecha del documento', fecha(detalle.fechaDocumento)],
+                detalle.tipo === 'RECIBIDA'
+                  ? ['Fecha de recepción', fecha(detalle.fechaRecepcion)]
+                  : ['Fecha de emisión', fecha(detalle.fechaEmision)],
+                ['Origen o remitente', detalle.remitente],
+                ['Destino o destinatario', detalle.destinatario],
+                ['Unidad relacionada', detalle.unidadRelacionada],
+              ]}
+            />
             {detalle.resumen && (
               <>
-                <h4 className="subtitulo">Resumen</h4>
+                <h3 className="subtitulo">Resumen</h3>
                 <p className="texto-largo">{detalle.resumen}</p>
               </>
             )}
-            <p className="nota nota--pequena">
-              Las correcciones conservan el valor anterior, el motivo, quién y cuándo las hizo (ver
-              el historial).
-            </p>
-            {accion === 'corregir' && (
-              <FormularioCorreccion
-                detalle={detalle}
-                ocupado={ocupado}
-                onCancelar={() => setAccion(undefined)}
-                onCorregir={async (motivo, cambios) => {
-                  const ok = await operar(
-                    () => corregirCorrespondencia(detalle.id, detalle.version, motivo, cambios),
-                    'Corrección registrada.',
-                  );
-                  if (ok) setAccion(undefined);
-                  return ok;
-                }}
-              />
-            )}
-            {accion === 'anular' && (
-              <FormularioAnulacion
-                ocupado={ocupado}
-                onCancelar={() => setAccion(undefined)}
-                onAnular={async (motivo) => {
-                  const ok = await operar(
-                    () => anularCorrespondencia(detalle.id, detalle.version, motivo),
-                    'Registro anulado.',
-                  );
-                  if (ok) setAccion(undefined);
-                  return ok;
-                }}
-              />
-            )}
           </section>
 
-          <section className="tarjeta" aria-labelledby="titulo-historial">
-            <h3 id="titulo-historial">Historial</h3>
-            <ol className="historial">
-              {detalle.historial.map((h) => (
-                <li
-                  key={h.id}
-                  className={`historial__item historial__item--${h.tipo.toLowerCase()}`}
-                >
-                  <p className="historial__cabecera">
-                    <strong>{h.tipoEtiqueta}</strong>
-                    <span className="nota nota--pequena">
-                      {fechaHora(h.registradoEn)} · {h.registradoPor.nombreCompleto}
-                    </span>
-                  </p>
-                  {h.fechaActuacion && (
-                    <p className="nota nota--pequena">Fecha indicada: {fecha(h.fechaActuacion)}</p>
-                  )}
-                  {h.origenExterno && <p>Origen externo: {h.origenExterno}</p>}
-                  {h.descripcion && (
-                    <p className="texto-largo">
-                      {h.tipo === 'CORRECCION' || h.tipo === 'ANULACION' ? 'Motivo: ' : ''}
-                      {h.descripcion}
-                    </p>
-                  )}
-                  {h.cambios.length > 0 && (
-                    <ul className="cambios">
-                      {h.cambios.map((c) => (
-                        <li key={c.campo}>
-                          <strong>{c.etiqueta}:</strong> <del>{valorCambio(c.valorAnterior)}</del> →{' '}
-                          <ins>{valorCambio(c.valorNuevo)}</ins>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {h.tipo === 'SEGUIMIENTO_ACTUALIZADO' && (
-                    <p>
-                      Seguimiento: {fecha(h.valorAnterior)} → {fecha(h.valorNuevo)}
-                    </p>
-                  )}
-                  {h.tipo === 'REGISTRO' && h.valorNuevo && (
-                    <p>Fecha de seguimiento: {fecha(h.valorNuevo)}</p>
-                  )}
-                  {h.adjuntoId !== null && (
-                    <p>
-                      Documento:{' '}
-                      <a href={urlContenidoAdjunto(detalle.id, h.adjuntoId)}>
-                        {adjuntoPorId.get(h.adjuntoId)?.nombreOriginal ?? `adjunto ${h.adjuntoId}`}
-                      </a>
-                    </p>
-                  )}
-                  {h.correspondenciaRelacionadaId !== null && (
-                    <p>
-                      Registro relacionado:{' '}
-                      <button
-                        type="button"
-                        className="enlace"
-                        onClick={() => onAbrir(h.correspondenciaRelacionadaId as number)}
-                      >
-                        N.º {h.correspondenciaRelacionadaId}
-                      </button>
-                    </p>
-                  )}
-                </li>
-              ))}
-            </ol>
-          </section>
-
-          {editable && (
-            <FormularioActuaciones
-              detalle={detalle}
-              ocupado={ocupado}
-              onActuacion={(descripcion, fechaActuacion) =>
-                operar(
-                  () => registrarActuacion(detalle.id, descripcion, fechaActuacion),
-                  'Actuación registrada.',
-                )
-              }
-              onRespuesta={(datos) =>
-                operar(() => registrarRespuesta(detalle.id, datos), 'Respuesta externa registrada.')
-              }
-            />
-          )}
-        </div>
-
-        <aside className="detalle__lateral">
           <section className="tarjeta" aria-labelledby="titulo-seguimiento">
-            <h3 id="titulo-seguimiento">Seguimiento</h3>
-            <p className="nota">
-              Fecha actual: <strong>{fecha(detalle.fechaSeguimiento)}</strong>
-            </p>
-            {editable && (
-              <FormularioSeguimiento
-                actual={detalle.fechaSeguimiento}
-                ocupado={ocupado}
-                onGuardar={(nueva) =>
-                  operar(
-                    () => actualizarSeguimiento(detalle.id, nueva),
-                    nueva ? 'Fecha de seguimiento actualizada.' : 'Fecha de seguimiento quitada.',
-                  )
-                }
-              />
-            )}
+            <div className="tarjeta__cabecera">
+              <h2 id="titulo-seguimiento">Seguimiento</h2>
+              {editable && (
+                <button
+                  type="button"
+                  className="boton boton--secundario boton--pequeno"
+                  onClick={() => abrir('seguimiento')}
+                >
+                  Cambiar fecha
+                </button>
+              )}
+            </div>
+            <Datos
+              filas={[
+                ['Fecha de seguimiento', fecha(detalle.fechaSeguimiento)],
+                [
+                  'Respuesta',
+                  detalle.respuestaRegistradaEn
+                    ? `Registrada el ${fechaHora(detalle.respuestaRegistradaEn)}`
+                    : 'Sin respuesta registrada',
+                ],
+                [
+                  'Responsable',
+                  detalle.responsable &&
+                    (detalle.responsable.id === usuarioId
+                      ? 'Usted'
+                      : detalle.responsable.nombreCompleto),
+                ],
+              ]}
+            />
           </section>
 
           <section className="tarjeta" aria-labelledby="titulo-adjuntos">
-            <h3 id="titulo-adjuntos">Documentos adjuntos</h3>
+            <div className="tarjeta__cabecera">
+              <h2 id="titulo-adjuntos">Documentos</h2>
+              {editable && configuracion?.cargaHabilitada && (
+                <button
+                  type="button"
+                  className="boton boton--secundario boton--pequeno"
+                  onClick={() => abrir('adjunto')}
+                >
+                  Adjuntar documento
+                </button>
+              )}
+            </div>
             {detalle.adjuntos.length === 0 ? (
               <p className="nota">Sin documentos adjuntos.</p>
             ) : (
@@ -396,21 +322,27 @@ export default function DetalleCorrespondencia({
                 ))}
               </ul>
             )}
-            {editable && configuracion && (
-              <FormularioAdjunto
-                configuracion={configuracion}
-                ocupado={ocupado}
-                onCargar={(archivo) =>
-                  operar(async () => {
-                    await cargarAdjunto(detalle.id, archivo);
-                  }, `Documento "${archivo.name}" adjuntado.`)
-                }
-              />
+            {editable && configuracion && !configuracion.cargaHabilitada && (
+              <p className="nota nota--pequena">
+                La carga de documentos está deshabilitada hasta aprobar la retención y los
+                respaldos.
+              </p>
             )}
           </section>
 
           <section className="tarjeta" aria-labelledby="titulo-relaciones">
-            <h3 id="titulo-relaciones">Registros relacionados</h3>
+            <div className="tarjeta__cabecera">
+              <h2 id="titulo-relaciones">Registros relacionados</h2>
+              {editable && (
+                <button
+                  type="button"
+                  className="boton boton--secundario boton--pequeno"
+                  onClick={() => abrir('relacion')}
+                >
+                  Relacionar
+                </button>
+              )}
+            </div>
             {detalle.relaciones.length === 0 ? (
               <p className="nota">Sin registros relacionados.</p>
             ) : (
@@ -418,49 +350,185 @@ export default function DetalleCorrespondencia({
                 {detalle.relaciones.map((r) => (
                   <li key={r.id}>
                     <span className="nota nota--pequena">{textoRelacion(r.tipo, r.sentido)}</span>
-                    <button
-                      type="button"
-                      className="enlace"
-                      onClick={() => onAbrir(r.correspondenciaId)}
-                    >
+                    <Link to={ruta(`/${r.correspondenciaId}`)}>
                       N.º {r.correspondenciaId} ·{' '}
                       {r.correspondenciaAsunto ?? r.correspondenciaReferencia ?? 'Sin asunto'}
-                    </button>
+                    </Link>
                   </li>
                 ))}
               </ul>
             )}
-            {editable && (
-              <FormularioRelacion
-                ocupado={ocupado}
-                onRelacionar={(otroId) =>
-                  operar(
-                    () => relacionarCorrespondencia(detalle.id, otroId),
-                    `Relacionado con el registro N.º ${otroId}.`,
-                  )
-                }
-              />
-            )}
           </section>
         </aside>
       </div>
-    </section>
+
+      {accion === 'actuacion' && (
+        <FormularioActuacion
+          {...comun}
+          onRegistrar={(descripcion, fechaActuacion) =>
+            operar(
+              () => registrarActuacion(detalle.id, descripcion, fechaActuacion),
+              'Actuación registrada.',
+            )
+          }
+        />
+      )}
+      {accion === 'respuesta' && (
+        <FormularioRespuesta
+          {...comun}
+          detalle={detalle}
+          onRegistrar={(datos) =>
+            operar(() => registrarRespuesta(detalle.id, datos), 'Respuesta externa registrada.')
+          }
+        />
+      )}
+      {accion === 'corregir' && (
+        <FormularioCorreccion
+          {...comun}
+          detalle={detalle}
+          onCorregir={(motivo, cambios) =>
+            operar(
+              () => corregirCorrespondencia(detalle.id, detalle.version, motivo, cambios),
+              'Corrección registrada.',
+            )
+          }
+        />
+      )}
+      {accion === 'anular' && (
+        <FormularioAnulacion
+          {...comun}
+          onAnular={(motivo) =>
+            operar(
+              () => anularCorrespondencia(detalle.id, detalle.version, motivo),
+              'Registro anulado.',
+            )
+          }
+        />
+      )}
+      {accion === 'seguimiento' && (
+        <FormularioSeguimiento
+          {...comun}
+          actual={detalle.fechaSeguimiento}
+          onGuardar={(nueva) =>
+            operar(
+              () => actualizarSeguimiento(detalle.id, nueva),
+              nueva ? 'Fecha de seguimiento actualizada.' : 'Fecha de seguimiento quitada.',
+            )
+          }
+        />
+      )}
+      {accion === 'adjunto' && configuracion && (
+        <FormularioAdjunto
+          {...comun}
+          configuracion={configuracion}
+          onCargar={(archivo) =>
+            operar(async () => {
+              await cargarAdjunto(detalle.id, archivo);
+            }, `Documento "${archivo.name}" adjuntado.`)
+          }
+        />
+      )}
+      {accion === 'relacion' && (
+        <FormularioRelacion
+          {...comun}
+          onRelacionar={(otroId) =>
+            operar(
+              () => relacionarCorrespondencia(detalle.id, otroId),
+              `Relacionado con el registro N.º ${otroId}.`,
+            )
+          }
+        />
+      )}
+    </div>
   );
 }
 
-function Dato({ etiqueta, valor }: Readonly<{ etiqueta: string; valor: string | null }>) {
-  return (
-    <div className="datos__fila">
-      <dt>{etiqueta}</dt>
-      <dd>{valor && valor !== '—' ? valor : '—'}</dd>
-    </div>
-  );
+const TONO_HITO: Partial<Record<string, Hito['tono']>> = {
+  RESPUESTA_EXTERNA: 'exito',
+  REITERATIVA_REGISTRADA: 'aviso',
+  CORRECCION: 'aviso',
+  ANULACION: 'error',
+};
+
+function hito(
+  h: Actuacion,
+  adjuntoPorId: Map<number, { nombreOriginal: string }>,
+  detalleId: number,
+  rutaOficio: (id: number) => string,
+): Hito {
+  return {
+    id: h.id,
+    titulo: h.tipoEtiqueta,
+    meta: `${fechaHora(h.registradoEn)} · ${h.registradoPor.nombreCompleto}`,
+    tono: TONO_HITO[h.tipo],
+    children: (
+      <>
+        {h.fechaActuacion && (
+          <p className="nota nota--pequena">Fecha indicada: {fecha(h.fechaActuacion)}</p>
+        )}
+        {h.origenExterno && <p>Origen externo: {h.origenExterno}</p>}
+        {h.descripcion && (
+          <p className="texto-largo">
+            {h.tipo === 'CORRECCION' || h.tipo === 'ANULACION' ? 'Motivo: ' : ''}
+            {h.descripcion}
+          </p>
+        )}
+        {h.cambios.length > 0 && (
+          <ul className="cambios">
+            {h.cambios.map((c) => (
+              <li key={c.campo}>
+                <strong>{c.etiqueta}:</strong> <del>{valorCambio(c.valorAnterior)}</del> →{' '}
+                <ins>{valorCambio(c.valorNuevo)}</ins>
+              </li>
+            ))}
+          </ul>
+        )}
+        {h.tipo === 'SEGUIMIENTO_ACTUALIZADO' && (
+          <p>
+            Seguimiento: {fecha(h.valorAnterior)} → {fecha(h.valorNuevo)}
+          </p>
+        )}
+        {h.tipo === 'REGISTRO' && h.valorNuevo && (
+          <p>Fecha de seguimiento: {fecha(h.valorNuevo)}</p>
+        )}
+        {h.adjuntoId !== null && (
+          <p>
+            Documento:{' '}
+            <a href={urlContenidoAdjunto(detalleId, h.adjuntoId)}>
+              {adjuntoPorId.get(h.adjuntoId)?.nombreOriginal ?? `adjunto ${h.adjuntoId}`}
+            </a>
+          </p>
+        )}
+        {h.correspondenciaRelacionadaId !== null && (
+          <p>
+            Registro relacionado:{' '}
+            <Link to={rutaOficio(h.correspondenciaRelacionadaId)}>
+              N.º {h.correspondenciaRelacionadaId}
+            </Link>
+          </p>
+        )}
+      </>
+    ),
+  };
 }
 
 /** Valor de un cambio: fechas ISO en formato local; vacío como "(vacío)". */
 function valorCambio(valor: string | null): string {
   if (!valor) return '(vacío)';
   return /^\d{4}-\d{2}-\d{2}$/.test(valor) ? fecha(valor) : valor;
+}
+
+function textoRelacion(tipo: string, sentido: string): string {
+  if (tipo === 'REITERATIVA_DE') {
+    return sentido === 'SALIENTE' ? 'Es reiterativa de' : 'Reiterativa registrada';
+  }
+  return 'Relacionado con';
+}
+
+interface Comun {
+  ocupado: boolean;
+  error?: ErrorMostrado;
+  onCerrar: () => void;
 }
 
 const CAMPOS_FECHA: CampoCorregible[] = ['fechaDocumento', 'fechaRecepcion', 'fechaEmision'];
@@ -471,18 +539,17 @@ const CAMPOS_FECHA: CampoCorregible[] = ['fechaDocumento', 'fechaRecepcion', 'fe
  */
 function FormularioCorreccion({
   detalle,
-  ocupado,
-  onCancelar,
   onCorregir,
-}: Readonly<{
-  detalle: Detalle;
-  ocupado: boolean;
-  onCancelar: () => void;
-  onCorregir: (
-    motivo: string,
-    cambios: Partial<Record<CampoCorregible, string | null>>,
-  ) => Promise<boolean>;
-}>) {
+  ...comun
+}: Readonly<
+  Comun & {
+    detalle: Detalle;
+    onCorregir: (
+      motivo: string,
+      cambios: Partial<Record<CampoCorregible, string | null>>,
+    ) => Promise<boolean>;
+  }
+>) {
   const campos: CampoCorregible[] = [
     'referenciaExterna',
     'asunto',
@@ -493,9 +560,13 @@ function FormularioCorreccion({
     'fechaDocumento',
     detalle.tipo === 'RECIBIDA' ? 'fechaRecepcion' : 'fechaEmision',
   ];
-  const originales = Object.fromEntries(
-    campos.map((c) => [c, (detalle[c] as string | null) ?? '']),
-  ) as Record<CampoCorregible, string>;
+  const [originales] = useState(
+    () =>
+      Object.fromEntries(campos.map((c) => [c, (detalle[c] as string | null) ?? ''])) as Record<
+        CampoCorregible,
+        string
+      >,
+  );
   const [valores, setValores] = useState(originales);
   const [motivo, setMotivo] = useState('');
   const minimos = CAMPOS_MINIMOS[detalle.tipo];
@@ -508,204 +579,131 @@ function FormularioCorreccion({
   const hayCambios = Object.keys(cambios).length > 0;
 
   return (
-    <form
-      className="formulario formulario--compacto"
-      aria-label="Corregir datos"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void onCorregir(motivo, cambios);
-      }}
+    <CajonFormulario
+      {...comun}
+      titulo="Corregir datos"
+      subtitulo="Solo se guardan los campos que cambie. El tipo y la fecha de registro no se corrigen; el valor anterior queda en el historial."
+      sucio={hayCambios || motivo !== ''}
+      textoEnviar="Guardar corrección"
+      habilitado={hayCambios && motivo.trim() !== ''}
+      onEnviar={() => void onCorregir(motivo, cambios)}
     >
-      <p className="nota nota--pequena">
-        Solo se guardan los campos que cambie. El tipo y la fecha de registro no se corrigen.
-      </p>
-      <div className="rejilla-campos">
-        {campos.map((c) => (
-          <div
-            key={c}
-            className={`campo${c === 'asunto' || c === 'resumen' ? ' campo--completo' : ''}`}
-          >
-            <label htmlFor={`corr-${c}`}>{ETIQUETA_CAMPO[c]}</label>
-            {c === 'resumen' ? (
-              <textarea
-                id={`corr-${c}`}
-                rows={3}
-                maxLength={4000}
-                value={valores[c]}
-                onChange={(e) => setValores({ ...valores, [c]: e.target.value })}
-              />
-            ) : (
-              <input
-                id={`corr-${c}`}
-                type={CAMPOS_FECHA.includes(c) ? 'date' : 'text'}
-                maxLength={c === 'asunto' ? 500 : c === 'referenciaExterna' ? 200 : 300}
-                // Un campo mínimo que ya tenía valor no puede quedar vacío.
-                required={minimos.includes(c) && originales[c] !== ''}
-                value={valores[c]}
-                onChange={(e) => setValores({ ...valores, [c]: e.target.value })}
-              />
-            )}
-          </div>
-        ))}
-        <div className="campo campo--completo">
-          <label htmlFor="corr-motivo">Motivo de la corrección</label>
-          <textarea
-            id="corr-motivo"
-            rows={2}
-            maxLength={1000}
-            required
-            value={motivo}
-            onChange={(e) => setMotivo(e.target.value)}
-          />
-        </div>
-      </div>
-      <div className="formulario__acciones">
-        <button type="button" className="boton boton--secundario" onClick={onCancelar}>
-          Cancelar
-        </button>
-        <button
-          type="submit"
-          className="boton boton--primario"
-          disabled={ocupado || !hayCambios || motivo.trim() === ''}
-        >
-          Guardar corrección
-        </button>
-      </div>
-    </form>
-  );
-}
-
-function FormularioAnulacion({
-  ocupado,
-  onCancelar,
-  onAnular,
-}: Readonly<{
-  ocupado: boolean;
-  onCancelar: () => void;
-  onAnular: (motivo: string) => Promise<boolean>;
-}>) {
-  const [motivo, setMotivo] = useState('');
-  return (
-    <form
-      className="formulario formulario--compacto"
-      aria-label="Anular registro"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void onAnular(motivo);
-      }}
-    >
-      <p className="nota nota--pequena">
-        La anulación conserva el registro, su historial y sus documentos. No se puede revertir.
-      </p>
-      <div className="campo">
-        <label htmlFor="anular-motivo">Motivo de la anulación</label>
+      {campos.map((c) => (
+        <Campo key={c} id={`corr-${c}`} etiqueta={ETIQUETA_CAMPO[c]}>
+          {c === 'resumen' ? (
+            <textarea
+              id={`corr-${c}`}
+              rows={3}
+              maxLength={4000}
+              value={valores[c]}
+              onChange={(e) => setValores({ ...valores, [c]: e.target.value })}
+            />
+          ) : (
+            <input
+              id={`corr-${c}`}
+              type={CAMPOS_FECHA.includes(c) ? 'date' : 'text'}
+              maxLength={c === 'asunto' ? 500 : c === 'referenciaExterna' ? 200 : 300}
+              // Un campo mínimo que ya tenía valor no puede quedar vacío.
+              required={minimos.includes(c) && originales[c] !== ''}
+              value={valores[c]}
+              onChange={(e) => setValores({ ...valores, [c]: e.target.value })}
+            />
+          )}
+        </Campo>
+      ))}
+      <Campo id="corr-motivo" etiqueta="Motivo de la corrección">
         <textarea
-          id="anular-motivo"
+          id="corr-motivo"
           rows={2}
           maxLength={1000}
           required
           value={motivo}
           onChange={(e) => setMotivo(e.target.value)}
         />
-      </div>
-      <div className="formulario__acciones">
-        <button type="button" className="boton boton--secundario" onClick={onCancelar}>
-          Cancelar
-        </button>
-        <button
-          type="submit"
-          className="boton boton--peligro"
-          disabled={ocupado || motivo.trim() === ''}
-        >
-          Anular registro
-        </button>
-      </div>
-    </form>
+      </Campo>
+    </CajonFormulario>
   );
 }
 
-function textoRelacion(tipo: string, sentido: string): string {
-  if (tipo === 'REITERATIVA_DE') {
-    return sentido === 'SALIENTE' ? 'Es reiterativa de' : 'Reiterativa registrada';
-  }
-  return 'Relacionado con';
+function FormularioAnulacion({
+  onAnular,
+  ...comun
+}: Readonly<Comun & { onAnular: (motivo: string) => Promise<boolean> }>) {
+  const [motivo, setMotivo] = useState('');
+  return (
+    <CajonFormulario
+      {...comun}
+      titulo="Anular registro"
+      subtitulo="La anulación conserva el registro, su historial y sus documentos. No se puede revertir."
+      sucio={motivo !== ''}
+      peligro
+      textoEnviar="Anular registro"
+      habilitado={motivo.trim() !== ''}
+      onEnviar={() => void onAnular(motivo)}
+    >
+      <Campo id="anular-motivo" etiqueta="Motivo de la anulación">
+        <textarea
+          id="anular-motivo"
+          rows={3}
+          maxLength={1000}
+          required
+          value={motivo}
+          onChange={(e) => setMotivo(e.target.value)}
+        />
+      </Campo>
+    </CajonFormulario>
+  );
 }
 
 function FormularioSeguimiento({
   actual,
-  ocupado,
   onGuardar,
-}: Readonly<{
-  actual: string | null;
-  ocupado: boolean;
-  onGuardar: (fecha: string | null) => Promise<boolean>;
-}>) {
+  ...comun
+}: Readonly<
+  Comun & { actual: string | null; onGuardar: (fecha: string | null) => Promise<boolean> }
+>) {
   const [valor, setValor] = useState(actual ?? '');
   return (
-    <form
-      className="formulario formulario--compacto"
-      aria-label="Fecha de seguimiento"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void onGuardar(valor || null);
-      }}
+    <CajonFormulario
+      {...comun}
+      titulo="Fecha de seguimiento"
+      subtitulo={`Fecha actual: ${fecha(actual)}. No hay plazo por defecto; si llega la fecha sin respuesta registrada se muestra un aviso interno.`}
+      sucio={valor !== (actual ?? '')}
+      textoEnviar="Guardar fecha"
+      habilitado={valor !== (actual ?? '')}
+      onEnviar={() => void onGuardar(valor || null)}
     >
-      <div className="campo">
-        <label htmlFor="seguimiento-fecha">Nueva fecha</label>
+      <Campo id="seguimiento-fecha" etiqueta="Nueva fecha">
         <input
           id="seguimiento-fecha"
           type="date"
           value={valor}
           onChange={(e) => setValor(e.target.value)}
         />
-      </div>
-      <div className="formulario__acciones">
-        {actual && (
-          <button
-            type="button"
-            className="boton boton--secundario boton--pequeno"
-            disabled={ocupado}
-            onClick={() => {
-              setValor('');
-              void onGuardar(null);
-            }}
-          >
-            Quitar fecha
-          </button>
-        )}
+      </Campo>
+      {actual && (
         <button
-          type="submit"
-          className="boton boton--primario boton--pequeno"
-          disabled={ocupado || valor === (actual ?? '')}
+          type="button"
+          className="boton boton--secundario boton--pequeno"
+          disabled={comun.ocupado}
+          onClick={() => void onGuardar(null)}
         >
-          Guardar fecha
+          Quitar fecha
         </button>
-      </div>
-    </form>
+      )}
+    </CajonFormulario>
   );
 }
 
 function FormularioAdjunto({
   configuracion,
-  ocupado,
   onCargar,
-}: Readonly<{
-  configuracion: ConfiguracionAdjuntos;
-  ocupado: boolean;
-  onCargar: (archivo: File) => Promise<boolean>;
-}>) {
+  ...comun
+}: Readonly<
+  Comun & { configuracion: ConfiguracionAdjuntos; onCargar: (archivo: File) => Promise<boolean> }
+>) {
   const [archivo, setArchivo] = useState<File>();
   const [aviso, setAviso] = useState<string>();
-  const entrada = useRef<HTMLInputElement>(null);
-
-  if (!configuracion.cargaHabilitada) {
-    return (
-      <p className="mensaje mensaje--aviso">
-        La carga de documentos está deshabilitada hasta aprobar la retención y los respaldos.
-      </p>
-    );
-  }
-
   const aceptados = configuracion.extensiones.map((e) => `.${e}`).join(',');
 
   function elegir(seleccionado: File | undefined) {
@@ -721,67 +719,52 @@ function FormularioAdjunto({
     }
   }
 
-  async function enviar(evento: FormEvent<HTMLFormElement>) {
-    evento.preventDefault();
-    if (!archivo) return;
-    if (await onCargar(archivo)) {
-      setArchivo(undefined);
-      setAviso(undefined);
-      if (entrada.current) entrada.current.value = '';
-    }
-  }
-
   return (
-    <form
-      className="formulario formulario--compacto"
-      aria-label="Carga de documento"
-      onSubmit={enviar}
+    <CajonFormulario
+      {...comun}
+      titulo="Adjuntar documento"
+      etiqueta="Carga de documento"
+      sucio={archivo !== undefined}
+      textoEnviar="Subir documento"
+      habilitado={archivo !== undefined}
+      onEnviar={() => archivo && void onCargar(archivo)}
     >
-      <div className="campo">
-        <label htmlFor="adjunto-archivo">Adjuntar documento</label>
+      <Campo
+        id="adjunto-archivo"
+        etiqueta="Documento"
+        ayuda={`${configuracion.extensiones.join(', ').toUpperCase()}. Máximo ${tamano(
+          configuracion.tamanoMaximoBytes,
+        )} por archivo y ${tamano(
+          configuracion.totalMaximoPorRegistroBytes,
+        )} por registro (valores iniciales revisables).`}
+      >
         <input
-          ref={entrada}
           id="adjunto-archivo"
           type="file"
           accept={aceptados}
-          aria-describedby="ayuda-adjunto"
+          aria-describedby="adjunto-archivo-ayuda"
           onChange={(e) => elegir(e.target.files?.[0])}
         />
-        <p id="ayuda-adjunto" className="campo__ayuda">
-          {configuracion.extensiones.join(', ').toUpperCase()}. Máximo{' '}
-          {tamano(configuracion.tamanoMaximoBytes)} por archivo y{' '}
-          {tamano(configuracion.totalMaximoPorRegistroBytes)} por registro (valores iniciales
-          revisables).
-        </p>
-        {aviso && <p className="campo__aviso">{aviso}</p>}
-      </div>
-      <button
-        type="submit"
-        className="boton boton--primario boton--pequeno"
-        disabled={!archivo || ocupado}
-      >
-        Subir documento
-      </button>
-    </form>
+      </Campo>
+      {aviso && <p className="campo__aviso">{aviso}</p>}
+    </CajonFormulario>
   );
 }
 
 function FormularioRelacion({
-  ocupado,
   onRelacionar,
-}: Readonly<{ ocupado: boolean; onRelacionar: (id: number) => Promise<boolean> }>) {
+  ...comun
+}: Readonly<Comun & { onRelacionar: (id: number) => Promise<boolean> }>) {
   const [valor, setValor] = useState('');
   return (
-    <form
-      className="formulario formulario--compacto"
-      aria-label="Relacionar registro"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (await onRelacionar(Number(valor))) setValor('');
-      }}
+    <CajonFormulario
+      {...comun}
+      titulo="Relacionar registro"
+      sucio={valor !== ''}
+      textoEnviar="Relacionar"
+      onEnviar={() => void onRelacionar(Number(valor))}
     >
-      <div className="campo">
-        <label htmlFor="relacion-id">Relacionar con el N.º interno</label>
+      <Campo id="relacion-id" etiqueta="Relacionar con el N.º interno">
         <input
           id="relacion-id"
           type="number"
@@ -792,168 +775,147 @@ function FormularioRelacion({
           value={valor}
           onChange={(e) => setValor(e.target.value)}
         />
-      </div>
-      <button type="submit" className="boton boton--secundario boton--pequeno" disabled={ocupado}>
-        Relacionar
-      </button>
-    </form>
+      </Campo>
+    </CajonFormulario>
   );
 }
 
-type Modo = 'actuacion' | 'respuesta';
-
-function FormularioActuaciones({
-  detalle,
-  ocupado,
-  onActuacion,
-  onRespuesta,
-}: Readonly<{
-  detalle: Detalle;
-  ocupado: boolean;
-  onActuacion: (descripcion: string, fecha?: string) => Promise<boolean>;
-  onRespuesta: (datos: {
-    origenExterno: string;
-    descripcion?: string;
-    fechaRespuesta?: string;
-    adjuntoEvidenciaId?: number;
-    correspondenciaRespuestaId?: number;
-  }) => Promise<boolean>;
-}>) {
-  const [modo, setModo] = useState<Modo>('actuacion');
+function FormularioActuacion({
+  onRegistrar,
+  ...comun
+}: Readonly<Comun & { onRegistrar: (descripcion: string, fecha?: string) => Promise<boolean> }>) {
   const [descripcion, setDescripcion] = useState('');
   const [fechaIndicada, setFechaIndicada] = useState('');
+  return (
+    <CajonFormulario
+      {...comun}
+      titulo="Registrar actuación"
+      etiqueta="Nueva actuación"
+      sucio={descripcion !== '' || fechaIndicada !== ''}
+      textoEnviar="Registrar actuación"
+      onEnviar={() => void onRegistrar(descripcion, fechaIndicada || undefined)}
+    >
+      <Campo id="actuacion-descripcion" etiqueta="Descripción">
+        <textarea
+          id="actuacion-descripcion"
+          rows={4}
+          maxLength={4000}
+          required
+          value={descripcion}
+          onChange={(e) => setDescripcion(e.target.value)}
+        />
+      </Campo>
+      <Campo id="actuacion-fecha" etiqueta="Fecha de la actuación" opcional>
+        <input
+          id="actuacion-fecha"
+          type="date"
+          value={fechaIndicada}
+          onChange={(e) => setFechaIndicada(e.target.value)}
+        />
+      </Campo>
+    </CajonFormulario>
+  );
+}
+
+function FormularioRespuesta({
+  detalle,
+  onRegistrar,
+  ...comun
+}: Readonly<
+  Comun & {
+    detalle: Detalle;
+    onRegistrar: (datos: {
+      origenExterno: string;
+      descripcion?: string;
+      fechaRespuesta?: string;
+      adjuntoEvidenciaId?: number;
+      correspondenciaRespuestaId?: number;
+    }) => Promise<boolean>;
+  }
+>) {
   const [origen, setOrigen] = useState('');
+  const [descripcion, setDescripcion] = useState('');
+  const [fechaIndicada, setFechaIndicada] = useState('');
   const [evidencia, setEvidencia] = useState('');
   const [respuestaId, setRespuestaId] = useState('');
-
-  function reiniciar() {
-    setDescripcion('');
-    setFechaIndicada('');
-    setOrigen('');
-    setEvidencia('');
-    setRespuestaId('');
-  }
-
-  async function enviar(evento: FormEvent<HTMLFormElement>) {
-    evento.preventDefault();
-    const ok =
-      modo === 'actuacion'
-        ? await onActuacion(descripcion, fechaIndicada || undefined)
-        : await onRespuesta({
-            origenExterno: origen,
-            descripcion: descripcion || undefined,
-            fechaRespuesta: fechaIndicada || undefined,
-            adjuntoEvidenciaId: evidencia ? Number(evidencia) : undefined,
-            correspondenciaRespuestaId: respuestaId ? Number(respuestaId) : undefined,
-          });
-    if (ok) reiniciar();
-  }
+  const sucio = [origen, descripcion, fechaIndicada, evidencia, respuestaId].some((v) => v !== '');
 
   return (
-    <section className="tarjeta" aria-labelledby="titulo-nueva-actuacion">
-      <h3 id="titulo-nueva-actuacion">Registrar en el historial</h3>
-      <div className="pestanas" role="radiogroup" aria-label="Tipo de registro">
-        {(
-          [
-            ['actuacion', 'Actuación'],
-            ['respuesta', 'Respuesta externa'],
-          ] as const
-        ).map(([valor, etiqueta]) => (
-          <label key={valor} className={`pestana${modo === valor ? ' pestana--activa' : ''}`}>
-            <input
-              type="radio"
-              name="modo-actuacion"
-              value={valor}
-              checked={modo === valor}
-              onChange={() => setModo(valor)}
-            />
-            {etiqueta}
-          </label>
-        ))}
-      </div>
-      <form
-        className="formulario"
-        aria-label={modo === 'actuacion' ? 'Nueva actuación' : 'Nueva respuesta externa'}
-        onSubmit={enviar}
-      >
-        {modo === 'respuesta' && (
-          <>
-            <p className="nota nota--pequena">
-              La respuesta de otra unidad es un dato externo; no equivale a una decisión interna.
-            </p>
-            <div className="campo">
-              <label htmlFor="respuesta-origen">Origen (unidad que responde)</label>
-              <input
-                id="respuesta-origen"
-                required
-                maxLength={300}
-                value={origen}
-                onChange={(e) => setOrigen(e.target.value)}
-              />
-            </div>
-          </>
-        )}
-        <div className="campo">
-          <label htmlFor="actuacion-descripcion">Descripción</label>
-          <textarea
-            id="actuacion-descripcion"
-            rows={3}
-            maxLength={4000}
-            required={modo === 'actuacion'}
-            value={descripcion}
-            onChange={(e) => setDescripcion(e.target.value)}
-          />
-        </div>
-        <div className="rejilla-campos">
-          <div className="campo">
-            <label htmlFor="actuacion-fecha">
-              {modo === 'actuacion' ? 'Fecha de la actuación' : 'Fecha de la respuesta'}
-            </label>
-            <input
-              id="actuacion-fecha"
-              type="date"
-              value={fechaIndicada}
-              onChange={(e) => setFechaIndicada(e.target.value)}
-            />
-          </div>
-          {modo === 'respuesta' && (
-            <>
-              <div className="campo">
-                <label htmlFor="respuesta-evidencia">Evidencia (adjunto)</label>
-                <select
-                  id="respuesta-evidencia"
-                  value={evidencia}
-                  onChange={(e) => setEvidencia(e.target.value)}
-                >
-                  <option value="">Sin adjunto</option>
-                  {detalle.adjuntos.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.nombreOriginal}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="campo">
-                <label htmlFor="respuesta-registro">N.º interno de la respuesta recibida</label>
-                <input
-                  id="respuesta-registro"
-                  type="number"
-                  min={1}
-                  step={1}
-                  inputMode="numeric"
-                  value={respuestaId}
-                  onChange={(e) => setRespuestaId(e.target.value)}
-                />
-              </div>
-            </>
-          )}
-        </div>
-        <div className="formulario__acciones">
-          <button type="submit" className="boton boton--primario" disabled={ocupado}>
-            {modo === 'actuacion' ? 'Registrar actuación' : 'Registrar respuesta'}
-          </button>
-        </div>
-      </form>
-    </section>
+    <CajonFormulario
+      {...comun}
+      titulo="Registrar respuesta externa"
+      etiqueta="Nueva respuesta externa"
+      subtitulo="La respuesta de otra unidad es un dato externo; no equivale a una decisión interna."
+      sucio={sucio}
+      textoEnviar="Registrar respuesta"
+      onEnviar={() =>
+        void onRegistrar({
+          origenExterno: origen,
+          descripcion: descripcion || undefined,
+          fechaRespuesta: fechaIndicada || undefined,
+          adjuntoEvidenciaId: evidencia ? Number(evidencia) : undefined,
+          correspondenciaRespuestaId: respuestaId ? Number(respuestaId) : undefined,
+        })
+      }
+    >
+      <Campo id="respuesta-origen" etiqueta="Origen (unidad que responde)">
+        <input
+          id="respuesta-origen"
+          required
+          maxLength={300}
+          value={origen}
+          onChange={(e) => setOrigen(e.target.value)}
+        />
+      </Campo>
+      <Campo id="actuacion-descripcion" etiqueta="Descripción" opcional>
+        <textarea
+          id="actuacion-descripcion"
+          rows={3}
+          maxLength={4000}
+          value={descripcion}
+          onChange={(e) => setDescripcion(e.target.value)}
+        />
+      </Campo>
+      <Campo id="actuacion-fecha" etiqueta="Fecha de la respuesta" opcional>
+        <input
+          id="actuacion-fecha"
+          type="date"
+          value={fechaIndicada}
+          onChange={(e) => setFechaIndicada(e.target.value)}
+        />
+      </Campo>
+      {detalle.adjuntos.length === 0 ? (
+        <p className="nota nota--pequena">
+          Evidencia: el oficio no tiene documentos adjuntos. Adjunte primero el documento si quiere
+          usarlo como evidencia.
+        </p>
+      ) : (
+        <Campo id="respuesta-evidencia" etiqueta="Evidencia (adjunto)" opcional>
+          <select
+            id="respuesta-evidencia"
+            value={evidencia}
+            onChange={(e) => setEvidencia(e.target.value)}
+          >
+            <option value="">Sin adjunto</option>
+            {detalle.adjuntos.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.nombreOriginal}
+              </option>
+            ))}
+          </select>
+        </Campo>
+      )}
+      <Campo id="respuesta-registro" etiqueta="N.º interno de la respuesta recibida" opcional>
+        <input
+          id="respuesta-registro"
+          type="number"
+          min={1}
+          step={1}
+          inputMode="numeric"
+          value={respuestaId}
+          onChange={(e) => setRespuestaId(e.target.value)}
+        />
+      </Campo>
+    </CajonFormulario>
   );
 }

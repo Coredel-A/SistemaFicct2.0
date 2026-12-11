@@ -37,7 +37,10 @@ import tools.jackson.databind.json.JsonMapper;
       // grandes.
       "ficct.adjuntos.carga-habilitada=true",
       "ficct.adjuntos.tamano-maximo=64KB",
-      "ficct.adjuntos.total-maximo-por-registro=160KB"
+      "ficct.adjuntos.total-maximo-por-registro=160KB",
+      // Malla sin restricción de carrera ni plan: las pruebas usan carreras ficticias aisladas. La
+      // restricción se prueba en AlcanceMallaTests.
+      "ficct.malla.carrera-codigo="
     })
 @AutoConfigureMockMvc
 @Import({TestcontainersConfiguration.class, RelojPruebaConfiguration.class})
@@ -159,6 +162,19 @@ abstract class PruebaIntegracionApi {
         """,
         accion,
         String.valueOf(correspondenciaId));
+  }
+
+  /** Eventos de una acción sobre una entidad concreta (por ejemplo, una solicitud). */
+  List<Map<String, Object>> auditoriaDeEntidad(String accion, String entidad, Object entidadId) {
+    return jdbc.queryForList(
+        """
+        SELECT * FROM bitacora_auditoria
+        WHERE accion = ? AND entidad = ? AND entidad_id = ?
+        ORDER BY id
+        """,
+        accion,
+        entidad,
+        String.valueOf(entidadId));
   }
 
   /** Concatena todas las columnas de la bitácora para comprobar que no contiene un texto. */

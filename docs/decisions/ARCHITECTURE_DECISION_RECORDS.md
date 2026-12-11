@@ -24,6 +24,7 @@ Los ADR existentes son borradores heredados, excepto los que tienen aprobación 
 * [ADR-011: Autenticación por sesión en servidor](#adr-011-autenticación-por-sesión-en-servidor)
 * [ADR-012: Almacenamiento de archivos detrás de una interfaz](#adr-012-almacenamiento-de-archivos-detrás-de-una-interfaz)
 * [ADR-013: Estructura del repositorio, calidad y CI](#adr-013-estructura-del-repositorio-calidad-y-ci)
+* [ADR-014: Tecnología y calidad del cliente web](#adr-014-tecnología-y-calidad-del-cliente-web)
 
 ---
 
@@ -84,7 +85,7 @@ Los ADR existentes son borradores heredados, excepto los que tienen aprobación 
 ---
 
 ### ADR-008: Gestión de datos y estado en frontend
-* **Estado:** Propuesto; librerías por confirmar.
+* **Estado:** No adoptado por ahora; ver ADR-014.
 * **Contexto:** Redux genera boilerplate excesivo y mezclar caché del servidor con estado de la interfaz provoca inconsistencias de datos.
 * **Decisión propuesta:** Separar responsabilidades:
   * `@tanstack/react-query` para fetching, caché reactiva e invalidación de mutaciones.
@@ -142,3 +143,14 @@ Los ADR existentes son borradores heredados, excepto los que tienen aprobación 
 * **Estado:** Aceptado — aprobado por el responsable del proyecto el 2026-12-07.
 * **Decisión:** Un único repositorio Git (rama `main`) con `apps/api`, `apps/web` y `docs/`. Formato y lint: Spotless con google-java-format (falla `mvn verify`) en la API; ESLint y Prettier en la web. Pruebas: JUnit 5 + Testcontainers en la API; Vitest en la web. CI con GitHub Actions (`.github/workflows/ci.yml`). Secretos solo en `.env` (no versionado) o variables de entorno; `.env.example` contiene valores de ejemplo.
 * **Consecuencias:** Un solo lugar para código y especificación, con trazabilidad conjunta. La CI solo se ejecuta cuando el repositorio se publique en GitHub; si se usa otra plataforma, el workflow debe adaptarse.
+
+---
+
+### ADR-014: Tecnología y calidad del cliente web
+* **Estado:** Aceptado el 2026-12-11 (base, estándares y navegación con direcciones propias).
+* **Contexto:** Los documentos describían Tailwind, shadcn/ui, Zustand, React Query, Axios y JWT, pero el cliente se construyó con React y CSS propio. Los documentos de diseño no estaban en el índice SDD y ningún criterio evaluaba la interfaz, por lo que las pantallas quedaron desiguales.
+* **Decisión:**
+  * Mantener React, TypeScript, CSS con tokens y `fetch`. Zustand y React Query no se instalan mientras el estado local alcance; pueden reconsiderarse si el proyecto de grado los exige o si crece la necesidad de caché.
+  * [FRONTEND_UI_UX_STANDARDS.md](../design/FRONTEND_UI_UX_STANDARDS.md) es obligatorio y CA-16 es condición de cierre.
+  * Adoptar React Router (`react-router`, versión exacta en `package.json`; aceptado por el usuario el 2026-12-11) para que cada módulo y registro tenga su dirección, funcionen recargar y volver, los filtros queden en la dirección y se avise de cambios sin registrar. Solo cambia la navegación del cliente: la API sigue autorizando cada operación.
+* **Consecuencias:** documentación y código coinciden. Los componentes comunes se mantienen en el proyecto, con más trabajo propio que una librería. Sustituye la propuesta de ADR-008.

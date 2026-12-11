@@ -31,9 +31,9 @@ La estrategia de aseguramiento de calidad (QA) implementa una **Pirámide de Pru
 * **Microservicio Python (`ai-worker-api`):**
   * **Frameworks:** `pytest` + `pytest-asyncio`.
   * **Alcance:** Funciones de procesamiento de documentos y análisis con casos de prueba representativos; métricas de modelos solo después de acordar datos y evaluación.
-* **Frontend React (`web-client`):**
+* **Frontend React (`apps/web`):**
   * **Frameworks:** `vitest` + `@testing-library/react`.
-  * **Alcance:** Renderizado de componentes UI, validación de esquemas Zod en formularios y stores de Zustand.
+  * **Alcance:** Comportamiento de componentes y formularios, permisos, estados (cargando, vacío, error) y cálculos. No evalúa la calidad visual.
 
 ---
 
@@ -53,6 +53,13 @@ La estrategia de aseguramiento de calidad (QA) implementa una **Pirámide de Pru
 
 ---
 
+### 2.4. Revisión visual (CA-16)
+
+* **Alcance:** toda tarea que cambie la interfaz, con la lista de [FRONTEND_UI_UX_STANDARDS.md](../design/FRONTEND_UI_UX_STANDARDS.md), §7, en un navegador real.
+* **Datos:** ficticios o de desarrollo autorizados. Las capturas no se versionan si muestran datos personales.
+
+---
+
 ## 3. Matriz de Comandos de Ejecución
 
 ```bash
@@ -65,8 +72,8 @@ cd ai-worker-api
 pytest -v
 
 # 3. Pruebas Unitarias Frontend React
-cd web-client
-npm run test
+cd apps/web
+npm test
 
 # 4. Pruebas E2E completas
 npm run test:e2e

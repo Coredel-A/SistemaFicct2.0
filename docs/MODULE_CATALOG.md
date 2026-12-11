@@ -16,11 +16,11 @@ Este catálogo organiza el alcance funcional, pero no aprueba reglas pendientes 
 | MOD-03 | Documentos y expedientes digitales | Conservar documentos originales, metadatos y relaciones con oficios, solicitudes y otros registros. | RF-06, RF-24; CU-06 | Abstracción de almacenamiento aceptada; hay formatos/límites iniciales propuestos en DEC-T-002. Retención y respaldos deben validarse antes de producción. |
 | MOD-04 | Solicitudes y trámites estudiantiles | Registrar solicitudes recibidas por el personal, requisitos, observaciones, decisiones humanas, derivaciones y resultados externos; incluye exención de pruebas CUP/PSA como tipo de trámite provisional. | RF-09, RF-10, RF-11, RF-12, RF-13; CU-09, CU-10, CU-11, CU-12, CU-13, CU-34 | Proceso identificado; elegibilidad de exención, versiones de requisitos y pasos por tipo requieren validación. |
 | MOD-05 | Casos especiales académicos y parámetros | Recibir solicitudes, registrar materias/PPA, parámetros y cupos; apoyar comparación al cierre sin seleccionar ni rechazar automáticamente. | RF-14, RF-15, RF-16; CU-14, CU-15, CU-16 | Se reciben solicitudes sin umbral automático de PPA 60; orden y decisión final requieren revisión humana. |
-| MOD-06 | Planificación y oferta académica | Gestionar periodos, materias ofertadas, grupos, horarios, docentes, capacidad y planificación histórica; mantener modalidad extensible. | RF-17, RF-18; CU-17, CU-18 | Planificación identificada; la oferta virtual de Sistemas está en conflicto de alcance y no se habilita hasta resolver DEC-F-010. |
-| MOD-07 | Mesas, cursos y actividades académicas | Diferenciar programación de mesa examinadora, solicitud individual de mesa extraordinaria y solicitud/aprobación de curso de verano. | RF-19; CU-19 | Hay flujos iniciales descritos en DEC-F-017; formatos, pasos completos y evidencias oficiales pendientes. |
-| MOD-08 | Planes de estudio y migraciones | Registrar planes, migraciones de estudiantes y equivalencias aprobadas con periodo y observaciones. | RF-20; CU-20 | Capacidad identificada; catálogos y reglas de equivalencia requieren fuente autorizada. |
-| MOD-09 | Cobertura y trayectoria docente | Registrar asignaciones y necesidades de cobertura por interinato, suplencia o año sabático, vinculadas a periodo/materia/grupo y evidencia recibida. | RF-17; CU-18 | Propuesta inicial con estados simples y configurables; no toma decisiones de designación ni sustituye RR.HH. |
-| MOD-10 | Postulantes docentes y currículums | Mantener convocatorias, postulaciones, documentos y resultados de designación con protección reforzada. | RF-21; CU-21 | Carga manual y acceso al CV completo solo para Dirección como política inicial; los permisos de datos mínimos se validan antes de producción. |
+| MOD-06 | Planificación y oferta académica | Gestionar la oferta por periodo basada en una malla y catálogos de materias/docentes; grupos, sesiones horarias, capacidad y versiones históricas. | RF-17, RF-18; CU-17, CU-18 | Se separa del plan curricular versionado (MOD-08); usar oferta previa como referencia sin sobrescribirla. Oferta virtual de Sistemas no se activa hasta resolver DEC-F-010. |
+| MOD-07 | Mesas, cursos y actividades académicas | Diferenciar la programación/lista de inscripción de mesa examinadora, la solicitud individual de mesa extraordinaria y la solicitud/aprobación de curso de verano. | RF-19; CU-19 | El ejemplo de comunicado aporta campos de referencia para una lista revisable; plantilla/canal oficial, elegibilidad, permisos y flujos completos siguen pendientes (DEC-F-017). |
+| MOD-08 | Planes de estudio y migraciones | Administrar versiones de mallas por carrera: materias, ubicación semestral, electivas, prerrequisitos, visualización del plan, migraciones y equivalencias aprobadas. | RF-20; CU-18, CU-20 | La fuente oficial, la lógica de electivas/prerrequisitos y el alcance de carreras requieren validación; conservar versiones anteriores. |
+| MOD-09 | Directorio y cobertura docente | Mantener el directorio mínimo versionado de docentes activos como fuente de asignación; registrar asignaciones y necesidades de cobertura por interinato, suplencia o año sabático, vinculadas a periodo/materia/grupo y evidencia. | RF-17; CU-18 | El directorio activo requiere fuente institucional y permisos por validar. No inferir empleo vigente desde un CV o una oferta histórica; no sustituye RR.HH. |
+| MOD-10 | Postulantes docentes y currículums | Mantener campañas con fechas, postulaciones, documentos y resultados comunicados con protección reforzada, separado del directorio de docentes activos. | RF-21; CU-21 | Carga manual de PDF por Dirección, sin integrar correo; acceso al CV completo solo Dirección como política inicial. No automatizar selección ni alta como docente activo. |
 | MOD-11 | POA y seguimiento institucional | Almacenar POAs y seguimiento disponible, comparar gestiones y generar reportes sin reemplazar el cálculo contable. | RF-22; CU-22 | Alcance confirmado; formatos, campos y acceso pendientes. |
 | MOD-12 | Memoria institucional | Mantener registros de titulados, trabajos/investigaciones, pasantías, trabajo dirigido, talleres, asistentes y certificados digitales. | RF-23; CU-23 | Flujo inicial de evento con formulario/QR y certificado por email; validar datos necesarios, asistencia y envío. |
 | MOD-13 | OCR e importación asistida | Extraer y preparar datos de documentos e informes solicitados al CPD para revisión y validación humana; conservar el original. | RF-24, RF-25, RF-26, RF-28; CU-24, CU-25, CU-27 | No asumir integración con CPD ni con el sistema mencionado como “ANSI”; primero obtener formatos autorizados. |
@@ -33,9 +33,10 @@ Este catálogo organiza el alcance funcional, pero no aprueba reglas pendientes 
 
 - MOD-04 registra la gestión interna y respuestas externas; campus y CPD no son usuarios del sistema en el alcance actual. CUP (cursos y exámenes) y PSA (examen directo) son vías de ingreso a la universidad, no estados del trámite.
 - MOD-05 se mantiene separado de otros trámites especiales. El límite provisional de cinco materias no se extiende a otros procesos.
-- MOD-06 administra oferta y planificación. La modalidad presencial/virtual debe ser extensible en los datos, pero el flujo de oferta virtual de Sistemas queda bloqueado por DEC-F-010.
-- MOD-09 organiza la dimensión de asignaciones/cobertura docente; MOD-10 gestiona postulaciones y currículums. No duplicar expedientes ni exponer datos sensibles por defecto.
-- MOD-07 no debe confundirse con MOD-12: mesas y cursos siguen un proceso académico/CPD; talleres y certificados se gestionan como eventos institucionales.
+- MOD-06 administra la oferta por periodo; MOD-08 conserva la malla versionada. Una materia de la malla no implica que se oferte en cada periodo.
+- MOD-09 contiene el directorio de docentes activos y cobertura; MOD-10 gestiona postulantes y campañas. No inferir empleo desde postulaciones ni duplicar CV en el directorio.
+- La modalidad presencial/virtual puede representarse extensiblemente, pero el flujo virtual de Sistemas queda bloqueado por DEC-F-010.
+- MOD-07 no debe confundirse con MOD-12: mesas y cursos siguen un proceso académico/CPD; talleres y certificados se gestionan como eventos institucionales. Para mesas examinadoras, el sistema prepara información para un comunicado/lista, pero la inscripción ordinaria permanece en CPD y no se verifican elegibilidad ni cupos de CPD sin una fuente autorizada.
 - MOD-13 puede reutilizar MOD-03 para archivos y MOD-14 para búsqueda. La extracción no convierte automáticamente sus resultados en datos oficiales.
 - MOD-15 distingue alertas operativas de MOD-16, que contiene analítica predictiva/descriptiva. Una alerta generada por una predicción sigue siendo consultiva.
 - MOD-17 es automatización supervisada; generar un borrador no equivale a aprobar, firmar o enviar una comunicación.
@@ -82,10 +83,13 @@ Las dependencias expresan datos/capacidades que suelen necesitarse; no fijan sec
 1. MOD-01 aporta identidad, permisos y auditoría a todos los demás módulos.
 2. MOD-03 aporta conservación y relaciones documentales a MOD-02, MOD-04, MOD-05, MOD-10, MOD-11, MOD-12 y MOD-13.
 3. MOD-04 y MOD-05 pueden registrar procesos distintos y relacionarse con MOD-02/MOD-03; no deben compartir reglas o estados sin validación.
-4. MOD-06 y MOD-08 son fuentes potenciales para MOD-09 y MOD-16, sujeto a calidad y disponibilidad de datos.
-5. MOD-13 depende de acceso autorizado a archivos de MOD-03; MOD-14 solo consulta datos a través de funciones autorizadas.
-6. MOD-15 puede recibir eventos de correspondencia, trámites y otras áreas; MOD-16 no debe ejecutar las acciones que recomienda.
-7. MOD-17 se integra mediante operaciones autorizadas y auditables; no accede irrestrictamente a bases de datos.
+4. MOD-08 define la malla/estructura curricular; MOD-06 es la oferta concreta de grupos por periodo. No confundir semestre sugerido de una materia con el periodo académico en que realmente se abre.
+5. MOD-09 ofrece docentes activos como referencia; MOD-10 conserva candidatos/CV y campañas. La oferta histórica no prueba por sí sola el estado laboral vigente.
+6. MOD-06 depende de MOD-08, MOD-09 y del calendario oficial. Las advertencias de choque de horario/capacidad son consultivas.
+7. El directorio interno de estudiantes es una mejora futura para enlazar solicitudes de MOD-04/MOD-05; definirlo después de cerrar Incremento 3 sin reescribir ahora sus registros ni formularios.
+8. MOD-13 depende de acceso autorizado a archivos de MOD-03; MOD-14 solo consulta datos a través de funciones autorizadas.
+9. MOD-15 puede recibir eventos de correspondencia, trámites y otras áreas; MOD-16 no debe ejecutar las acciones que recomienda.
+10. MOD-17 se integra mediante operaciones autorizadas y auditables; no accede irrestrictamente a bases de datos.
 
 ## 5. Preguntas que aún requieren validación
 
@@ -96,9 +100,14 @@ Las dependencias expresan datos/capacidades que suelen necesitarse; no fijan sec
 5. ¿Cuáles requisitos de trámites son obligatorios institucionales y cuáles pueden añadirse/quitarse localmente?
 6. ¿Cuál es el nombre correcto del sistema transcrito como “ANSI”, y está autorizada alguna integración?
 7. ¿Qué tipos de ausencia/cobertura docente deben registrar Dirección y cuáles son responsabilidad exclusiva de RR.HH.?
+8. ¿Cuál es la fuente y versión oficialmente vigente de la malla de Ingeniería en Sistemas y qué otras carreras se incluyen?
+9. ¿Qué semántica tienen las flechas de prerrequisitos y cómo se completan/contabilizan las materias electivas?
+10. ¿Qué sistema/catálogo define los periodos 1/2 y cuándo debe permitirse sugerirlos automáticamente desde una fecha?
+11. ¿Qué fuente institucional identifica docentes activos y qué datos/permisos se requieren para el directorio?
+12. ¿El maestro de oferta cubre toda FICCT o solo asignaturas/grupos de alcance de la Carrera de Sistemas? ¿Qué fuente confirma cada oferta?
 
 Las respuestas deben incorporarse primero al registro de decisiones y después reflejarse en este mapa y en las fichas detalladas.
 
 ## 6. Próximo paso recomendado
 
-Validar los límites y nombres de módulos con Dirección y Coordinación. Luego asignar responsable y prioridad, y especificar cada módulo en una ficha trazable a RF/CU. La ficha de correspondencia [FEAT_CORR_001_REGISTRO_Y_SEGUIMIENTO.md](./modules/FEAT_CORR_001_REGISTRO_Y_SEGUIMIENTO.md) es una ficha de función inicial, no un sustituto de este catálogo.
+Cerrar y validar el Incremento 3 antes de iniciar la implementación del Incremento 4. Luego seguir la secuencia propuesta en [FEAT-ACAD-001](./modules/FEAT_ACAD_001_MALLA_Y_OFERTA_ACADEMICA.md): MOD-08 malla, MOD-09 directorio docente, MOD-06 oferta por periodo y MOD-07 servicios relacionados. La ficha de correspondencia [FEAT_CORR_001_REGISTRO_Y_SEGUIMIENTO.md](./modules/FEAT_CORR_001_REGISTRO_Y_SEGUIMIENTO.md) describe un recorrido separado y no sustituye este catálogo.

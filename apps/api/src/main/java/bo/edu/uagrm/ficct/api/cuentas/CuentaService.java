@@ -13,8 +13,11 @@ import bo.edu.uagrm.ficct.api.cuentas.CuentaDtos.SolicitudCrearCuenta;
 import bo.edu.uagrm.ficct.api.seguridad.MatrizPermisos;
 import bo.edu.uagrm.ficct.api.seguridad.Perfil;
 import bo.edu.uagrm.ficct.api.seguridad.UsuarioAutenticado;
+import bo.edu.uagrm.ficct.api.shared.paginacion.Pagina;
 import java.time.Clock;
 import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -52,8 +55,15 @@ public class CuentaService {
 
   @PreAuthorize(ADMINISTRAR)
   @Transactional(readOnly = true)
-  public List<CuentaResumen> listar() {
-    return usuarios.findAllByOrderByNombreUsuarioAsc().stream().map(CuentaResumen::de).toList();
+  public Pagina<CuentaResumen> listar(int pagina, int tamano) {
+    Pagina.validar(pagina, tamano);
+    Page<Usuario> resultado =
+        usuarios.findAllByOrderByNombreUsuarioAsc(PageRequest.of(pagina, tamano));
+    return new Pagina<>(
+        resultado.map(CuentaResumen::de).getContent(),
+        pagina,
+        tamano,
+        resultado.getTotalElements());
   }
 
   @PreAuthorize(ADMINISTRAR)

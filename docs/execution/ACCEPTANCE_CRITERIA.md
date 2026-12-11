@@ -105,3 +105,12 @@ Estos criterios guían el diseño y deben validarse con la autoridad responsable
 - Los estados se definen por proceso, se presentan con etiquetas entendibles y conservan historial.
 - El estado no concede permisos ni ejecuta una decisión automáticamente.
 - No se crea un motor genérico de workflows para la primera versión.
+
+### CA-16: Calidad de interfaz
+
+Vigente desde el 2026-12-11 por instrucción del responsable del proyecto; no depende de la validación institucional. Aplica a toda tarea que cambie lo que la persona ve o usa (RNF-01, RNF-02).
+
+- La ficha define la sección «Interfaz» antes de programar.
+- La pantalla se recorre en un navegador con los perfiles que la usan.
+- Los puntos V1 a V14 de [FRONTEND_UI_UX_STANDARDS.md](../design/FRONTEND_UI_UX_STANDARDS.md), §7, cumplen o no aplican.
+- El resultado consta en el tracker. Con puntos pendientes, la tarea no está `Lista`.

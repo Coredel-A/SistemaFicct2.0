@@ -49,20 +49,14 @@ Todos los mensajes de confirmación en Git generados por desarrolladores o agent
 
 ---
 
-## 4. Estándares en Frontend React / TypeScript (`web-client`)
+## 4. Estándares en Frontend React / TypeScript (`apps/web`)
 
-* **Tipado Estricto:** Prohibido el uso de `any` (utilizar `unknown` con *type guards* si el tipo es dinámico).
-* **Nomenclatura:**
-  * Componentes y Páginas: `PascalCase` (`DualOcrViewer.tsx`, `TramiteDetailPage.tsx`).
-  * Hooks personalizados: `camelCase` con prefijo `use` (`useTramitesQuery.ts`).
-  * Stores: seguir el patrón de gestión de estado que se seleccione para el proyecto.
-* **Estructura de Componentes:** Componentes funcionales pequeños con tipado explícito de `props`:
-  ```tsx
-  interface StatusBadgeProps {
-    status: EstadoDelProceso;
-  }
-  export const StatusBadge = ({ status }: StatusBadgeProps) => { ... };
-  ```
+La presentación se rige por [FRONTEND_UI_UX_STANDARDS.md](../design/FRONTEND_UI_UX_STANDARDS.md) y la estructura por [ARCHITECTURE_REACT_TS.md](../architecture/ARCHITECTURE_REACT_TS.md).
+
+* **Tipado estricto:** prohibido `any` (usar `unknown` con *type guards* si el tipo es dinámico); `props` con tipos explícitos.
+* **Nomenclatura:** componentes en `PascalCase` y hooks en `camelCase` con prefijo `use`, con nombres de dominio en español (`ModuloOferta.tsx`, `useManejoErrores.ts`).
+* **Componentes:** funcionales y pequeños. Antes de crear uno, revisar el catálogo común.
+* **Estilos:** tokens CSS; sin colores ni medidas sueltas. Clases con el nombre del componente (`cajon__cuerpo`) para evitar colisiones.
 
 ---
 

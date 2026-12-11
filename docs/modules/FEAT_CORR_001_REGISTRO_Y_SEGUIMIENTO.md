@@ -132,6 +132,18 @@ Estos criterios verifican comportamientos confirmados y la matriz inicial propue
 
 **Validaciones ejecutadas:** API `mvnw -B verify` → 138 pruebas, 0 fallos (incluye `CorrespondenciaBaseProvisionalTests` y `MigracionV3Tests`); web `lint`, `format:check`, `typecheck`, `test` (29 pruebas) y `build` sin errores. No verificado: CI y prueba manual en navegador de esta versión.
 
+## Interfaz (2026-12-11)
+
+Estándares: [FRONTEND_UI_UX_STANDARDS.md](../design/FRONTEND_UI_UX_STANDARDS.md). Solo cambia la presentación y la navegación; los campos, reglas, permisos y operaciones son los descritos arriba.
+
+- **Quién y para qué:** Secretaría/Auxiliar registra y da seguimiento; Coordinación y Dirección consultan y corrigen según la matriz provisional. Lo primero que se necesita es encontrar un oficio y saber si espera respuesta.
+- **Inicio (P5):** cifras de oficios con seguimiento vencido y sin respuesta registrada, cada una con enlace al listado filtrado, y la bandeja de avisos («Solo asignados a mí»), con enlace a cada oficio.
+- **Listado (P1), `/correspondencia`:** texto y tipo a la vista; fechas y casillas en «Más filtros»; filtros aplicados como fichas que se quitan de a una. Filtros y página quedan en la dirección y se recuperan al volver de un oficio. El asunto es el enlace al oficio. Aviso con enlace cuando hay oficios con seguimiento vencido.
+- **Expediente (P2), `/correspondencia/:id`:** encabezado con N.º interno, tipo, asunto y quién lo registró; avisos (anulado, seguimiento vencido, datos incompletos); historial al centro; datos, seguimiento, documentos y relacionados al costado.
+- **Acciones:** «Registrar actuación» (principal), «Registrar respuesta externa», «Corregir datos», «Registrar reiterativa» (pantalla propia, `/:id/reiterativa`) y, si el permiso existiera, «Anular registro». Cada formulario se abre en un panel lateral, uno a la vez; el resultado se anuncia con un aviso breve y el error queda dentro del panel.
+- **Formularios:** salir con cambios sin registrar (panel, barra lateral, ruta, atrás o cerrar la pestaña) pide confirmación (V7).
+- **Pruebas:** `apps/web/src/App.test.tsx` (bloque «Incremento 2»), incluidas la dirección propia de cada oficio, los filtros en la dirección y el aviso de cambios sin registrar.
+
 ## Validaciones institucionales pendientes
 
 - Confirmar los campos mínimos propuestos por tipo de oficio y excepciones cuando el dato no esté disponible.

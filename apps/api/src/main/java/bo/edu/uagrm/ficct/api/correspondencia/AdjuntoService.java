@@ -266,7 +266,7 @@ public class AdjuntoService {
   }
 
   /** Nombre solo para mostrar: sin rutas ni caracteres de control, máximo 255 caracteres. */
-  static String nombreSeguro(String original) {
+  public static String nombreSeguro(String original) {
     String nombre = original == null ? "" : original;
     nombre = nombre.substring(Math.max(nombre.lastIndexOf('/'), nombre.lastIndexOf('\\')) + 1);
     nombre = nombre.replaceAll("\\p{Cntrl}", "").strip();

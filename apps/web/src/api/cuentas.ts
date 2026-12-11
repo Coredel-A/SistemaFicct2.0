@@ -1,5 +1,6 @@
 import type { Perfil } from './autenticacion.ts';
 import { solicitar } from './cliente.ts';
+import { conPagina, type Pagina } from './paginacion.ts';
 
 export interface Cuenta {
   id: number;
@@ -25,8 +26,9 @@ export interface NuevaCuenta {
   contrasenaInicial: string;
 }
 
-export function listarCuentas(): Promise<Cuenta[]> {
-  return solicitar<Cuenta[]>('/api/cuentas');
+export function listarCuentas(pagina = 0): Promise<Pagina<Cuenta>> {
+  const p = conPagina(new URLSearchParams(), pagina);
+  return solicitar<Pagina<Cuenta>>(`/api/cuentas?${p.toString()}`);
 }
 
 export function crearCuenta(datos: NuevaCuenta): Promise<Cuenta> {

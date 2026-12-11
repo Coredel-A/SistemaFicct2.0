@@ -32,15 +32,84 @@ public final class MatrizPermisos {
             Permiso.REGISTRAR_CORRESPONDENCIA,
             Permiso.CORREGIR_CORRESPONDENCIA);
 
+    // "Trámites y casos especiales" (§3, Incremento 3): los tres perfiles registran recepción,
+    // documentos, observaciones y seguimiento (incluye derivaciones y respuestas externas, CU-34) y
+    // consultan. Revisar la comparación de casos especiales corresponde a "gestionar y revisar
+    // casos" (Director y Coordinación). Registrar determinaciones humanas no está implementado: la
+    // autoridad que resuelve y el alcance de Coordinación ("cuando le correspondan") están
+    // pendientes (DEC-F-016).
+    Set<Permiso> solicitudes =
+        EnumSet.of(Permiso.CONSULTAR_SOLICITUDES, Permiso.REGISTRAR_SOLICITUDES);
+
+    // "Parámetros críticos y catálogos globales" (§3): solo el Director administra; los demás
+    // consultan (incluido en CONSULTAR_SOLICITUDES). Aplica al catálogo de requisitos (DEC-F-006),
+    // al límite de materias (CU-14, DEC-F-003) y a los cupos de referencia (CU-16: "Director
+    // configura"; el registro por Coordinación "según proceso" queda pendiente de validación).
+    // "Planificación, mesas, cursos, migraciones y cobertura docente" (§3, Incremento 4): los tres
+    // perfiles consultan la malla. Registrar versiones de la malla solo el Director: CU-18 y
+    // FEAT-ACAD-001 indican que Dirección la administra como propuesta inicial. Que Coordinación
+    // pueda editarla o revisarla/publicarla sigue pendiente de validación (DEC-F-023).
+    // Directorio de docentes (MOD-09) y oferta por periodo (MOD-06), misma fila: los tres perfiles
+    // consultan; Director y Coordinación ("crear, consultar y actualizar la gestión académica
+    // operativa") registran. Provisional: los permisos del directorio docente siguen pendientes
+    // (DEC-F-024) y los de publicación de la oferta no existen (DEC-F-023).
+    // Mesa examinadora, mesa extraordinaria y curso de verano (MOD-07), misma fila: los tres
+    // consultan; Director y Coordinación registran. Provisional: permisos pendientes (DEC-F-017).
+    // Quien no registra (Secretaría/Auxiliar) solo ve los planes aceptados: lo aplica MesasService.
+    Set<Permiso> malla =
+        EnumSet.of(
+            Permiso.CONSULTAR_MALLA,
+            Permiso.CONSULTAR_DOCENTES,
+            Permiso.CONSULTAR_OFERTA,
+            Permiso.CONSULTAR_MESAS_Y_CURSOS,
+            Permiso.CONSULTAR_COBERTURA,
+            // Cartas de mesa extraordinaria: los tres perfiles las registran y consultan.
+            Permiso.CONSULTAR_CARTAS_MESA,
+            Permiso.REGISTRAR_CARTAS_MESA);
+    Set<Permiso> planificacion =
+        EnumSet.of(
+            Permiso.ADMINISTRAR_DOCENTES,
+            Permiso.REGISTRAR_OFERTA,
+            Permiso.REGISTRAR_MESAS_Y_CURSOS,
+            Permiso.REGISTRAR_COBERTURA);
+
     EnumSet<Permiso> director =
-        EnumSet.of(Permiso.CONSULTAR_SESION_PROPIA, Permiso.ADMINISTRAR_CUENTAS);
+        EnumSet.of(
+            Permiso.CONSULTAR_SESION_PROPIA,
+            Permiso.ADMINISTRAR_CUENTAS,
+            Permiso.COMPARAR_CASOS_ESPECIALES,
+            Permiso.ADMINISTRAR_CATALOGO_REQUISITOS,
+            Permiso.CONFIGURAR_LIMITE_MATERIAS,
+            Permiso.REGISTRAR_CUPOS_REFERENCIA);
     director.addAll(correspondencia);
+    director.addAll(solicitudes);
+    director.addAll(malla);
+    director.add(Permiso.ADMINISTRAR_MALLA);
+    director.addAll(planificacion);
+    director.add(Permiso.CORREGIR_OFERTA_EN_CURSO);
+    // "Postulantes docentes y currículums" (§3, Incremento 5, MOD-10): solo el Director accede a
+    // postulaciones y CV; Coordinación y Secretaría/Auxiliar no tienen acceso en la propuesta V1
+    // (DEC-F-014, DEC-F-011). Qué datos mínimos podrían consultar otros perfiles sigue pendiente.
+    director.addAll(
+        EnumSet.of(
+            Permiso.CONSULTAR_POSTULANTES,
+            Permiso.REGISTRAR_POSTULANTES,
+            Permiso.GESTIONAR_CV_POSTULANTES));
     MATRIZ.put(Perfil.DIRECTOR, Set.copyOf(director));
 
-    EnumSet<Permiso> operativo = EnumSet.of(Permiso.CONSULTAR_SESION_PROPIA);
-    operativo.addAll(correspondencia);
-    MATRIZ.put(Perfil.COORDINACION, Set.copyOf(operativo));
-    MATRIZ.put(Perfil.SECRETARIA, Set.copyOf(operativo));
+    EnumSet<Permiso> coordinacion =
+        EnumSet.of(Permiso.CONSULTAR_SESION_PROPIA, Permiso.COMPARAR_CASOS_ESPECIALES);
+    coordinacion.addAll(correspondencia);
+    coordinacion.addAll(solicitudes);
+    coordinacion.addAll(malla);
+    coordinacion.addAll(planificacion);
+    MATRIZ.put(Perfil.COORDINACION, Set.copyOf(coordinacion));
+
+    EnumSet<Permiso> secretaria = EnumSet.of(Permiso.CONSULTAR_SESION_PROPIA);
+    secretaria.addAll(correspondencia);
+    secretaria.addAll(solicitudes);
+    secretaria.addAll(malla);
+    MATRIZ.put(Perfil.SECRETARIA, Set.copyOf(secretaria));
   }
 
   /**

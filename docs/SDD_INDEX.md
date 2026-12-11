@@ -12,8 +12,9 @@ Este índice define qué documentos debe seguir una persona o agente de IA y có
 4. **Especificación detallada de una función:** ficha en `docs/modules/` o el documento de función que el índice señale. Una ficha no puede anular una decisión confirmada.
 5. **Decisiones técnicas:** [ARCHITECTURE_DECISION_RECORDS.md](./decisions/ARCHITECTURE_DECISION_RECORDS.md). Solo los ADR con estado `Aceptado` son vinculantes.
 6. **Principios técnicos generales:** [00_PROJECT_CONSTITUTION.md](./00_PROJECT_CONSTITUTION.md), subordinado a las decisiones aceptadas y al registro funcional. Las listas de herramientas/versiones señaladas como candidatas no están aprobadas.
-7. **Diseño, API y modelo de datos:** documentos de arquitectura, [02_API_CONTRACTS.md](./02_API_CONTRACTS.md) y [01_DOMAIN_AND_DATABASE.md](./01_DOMAIN_AND_DATABASE.md). Los últimos dos son borradores y no deben convertirse directamente en migraciones o código.
-8. **Prácticas de ingeniería:** documentos de `docs/execution/`. Cualquier instrucción heredada que contradiga una fuente superior queda anulada.
+7. **Estándares de interfaz:** [FRONTEND_UI_UX_STANDARDS.md](./design/FRONTEND_UI_UX_STANDARDS.md). De lectura obligatoria antes de cualquier trabajo en `apps/web`; define la presentación y no crea requisitos ni cambia reglas de negocio.
+8. **Arquitectura, API y modelo de datos:** documentos de arquitectura, [02_API_CONTRACTS.md](./02_API_CONTRACTS.md) y [01_DOMAIN_AND_DATABASE.md](./01_DOMAIN_AND_DATABASE.md). Los últimos dos son borradores y no deben convertirse directamente en migraciones o código.
+9. **Prácticas de ingeniería:** documentos de `docs/execution/`. Cualquier instrucción heredada que contradiga una fuente superior queda anulada.
 
 ## Estado de los documentos
 
@@ -23,7 +24,10 @@ Este índice define qué documentos debe seguir una persona o agente de IA y có
 | `decisions/DECISION_REGISTER.md` | Registro de decisiones de negocio y técnicas, con estado, fuente, responsable y efecto. Las referencias externas sirven como comparación, no como aprobación normativa para UAGRM. |
 | `MODULE_CATALOG.md` | Mapa propuesto de 17 módulos, capacidades transversales, trazabilidad y puntos de validación. |
 | `modules/FEAT_CORR_001_REGISTRO_Y_SEGUIMIENTO.md` | Ficha de correspondencia con base operativa provisional autorizada para desarrollo, referencias comparativas y validaciones institucionales aún pendientes; no es una política aprobada por UAGRM. |
-| `modules/MOD_01` a `MOD_07` | Fichas técnicas heredadas con referencias RF/CU y detalles candidatos que no siempre coinciden con el catálogo canónico. No usarlas como contratos hasta armonizarlas. |
+| `modules/FEAT_SOL_001_SOLICITUDES_Y_CASOS_ESPECIALES.md` | Ficha del Incremento 3 (MOD-04/MOD-05): primer recorrido implementado en desarrollo, discrepancias y bloqueos por decisiones pendientes; no es política aprobada. |
+| `modules/FEAT_ACAD_001_MALLA_Y_OFERTA_ACADEMICA.md` | Alcance del Incremento 4: malla curricular versionada, directorio docente, oferta por periodo, vista horaria y propuesta revisable para programación/lista de mesa examinadora; ejemplos solo orientativos y decisiones pendientes identificadas. |
+| `modules/FEAT_POST_001_CONVOCATORIAS_Y_POSTULANTES.md` | Primer recorrido del Incremento 5 (MOD-10): convocatorias, postulaciones y CV PDF solo para Dirección, separados del directorio docente; decisiones pendientes identificadas. No es política aprobada. |
+| `modules/MOD_01` a `MOD_07` | Fichas técnicas heredadas con referencias RF/CU y detalles candidatos que no siempre coinciden con el catálogo canónico. No usarlas como contratos hasta armonizarlas. Sus secciones de frontend (`web-client`) son solo antecedentes. |
 | `03_REQUIREMENTS_SPECIFICATION.md` | Índice SRS y trazabilidad; no mantiene un segundo catálogo independiente. |
 | `06_USE_CASES_AND_WORKFLOWS.md` | Casos CU con los mismos IDs y nombres canónicos; diagramas solo ilustrativos salvo que estén validados. |
 | `05_USER_ROLES_AND_PERMISSIONS.md` | Matriz inicial propuesta: Director administra cuentas/configuración crítica; Coordinación conserva capacidad operativa amplia; Secretaría/Auxiliar registra, consulta, da seguimiento y reporta. Validar detalles por operación antes de producción. |
@@ -33,6 +37,10 @@ Este índice define qué documentos debe seguir una persona o agente de IA y có
 | `execution/DEPENDENCY_MATRIX.md` | Dependencias funcionales orientativas para ordenar la integración. |
 | `execution/ACCEPTANCE_CRITERIA.md` | Criterios iniciales; los derivados de la reunión requieren validación formal antes de producción. |
 | `execution/IMPLEMENTATION_TRACKER.md` | Estado y backlog actual; actualizar al completar una tarea real. |
+| `design/FRONTEND_UI_UX_STANDARDS.md` | **Vigente y obligatorio para el frontend:** flujo de trabajo, identidad visual, componentes, patrones y lista de revisión visual (CA-16). |
+| `design/NAVIGATION_AND_LAYOUT.md` | Vigente: estructura general y barra lateral. |
+| `design/UI_UX_GUIDELINES.md`, `design/COMPONENTS_AND_DESIGN_SYSTEM.md` | Sustituidos por los estándares de interfaz; solo remiten a ellos. |
+| `architecture/ARCHITECTURE_REACT_TS.md` | Vigente: arquitectura real de `apps/web` (ADR-014). |
 | `architecture/`, `decisions/ARCHITECTURE_DECISION_RECORDS.md` | Arquitectura objetivo y decisiones técnicas. Verificar el estado de cada decisión. |
 | `execution/AGENT_ORCHESTRATION_GUIDE.md` | Plantilla complementaria para asignar trabajo a agentes; las instrucciones del proyecto están en `CLAUDE.md`. |
 | Copias de documentos con sufijo `_md.md` | Legados/obsoletos; no usar como instrucciones vigentes. |
@@ -40,8 +48,8 @@ Este índice define qué documentos debe seguir una persona o agente de IA y có
 
 ## Regla de trazabilidad
 
-Cada ficha de implementación debe indicar los RF y CU canónicos que cubre, las decisiones que aplica, criterios de aceptación y pruebas. Si una ficha descubre una contradicción o una decisión pendiente, se actualiza primero el registro correspondiente; no se crea un ID paralelo.
+Cada ficha de implementación debe indicar los RF y CU canónicos que cubre, las decisiones que aplica, criterios de aceptación y pruebas. Si incluye pantallas, debe contener además la sección «Interfaz» definida en los estándares, escrita antes de programar. Si una ficha descubre una contradicción o una decisión pendiente, se actualiza primero el registro correspondiente; no se crea un ID paralelo.
 
 ## Estado del repositorio
 
-Desde el 2026-12-07 existe el esqueleto del Incremento 0: `apps/api` (Spring Boot/Java 21), `apps/web` (React/TypeScript/Vite), `compose.yaml` con PostgreSQL de desarrollo y CI en `.github/workflows/ci.yml`. Las decisiones están en ADR-010 a ADR-013; versiones y comandos exactos en el [README](../README.md) raíz; resultados de validación en [IMPLEMENTATION_TRACKER.md](./execution/IMPLEMENTATION_TRACKER.md). No hay todavía módulos de negocio. Las versiones candidatas de `00_PROJECT_CONSTITUTION.md` quedan sustituidas por ADR-010.
+Desde el 2026-12-07 existe el esqueleto del Incremento 0: `apps/api` (Spring Boot/Java 21), `apps/web` (React/TypeScript/Vite), `compose.yaml` con PostgreSQL de desarrollo y CI en `.github/workflows/ci.yml`. Las decisiones están en ADR-010 a ADR-013; versiones y comandos exactos en el [README](../README.md) raíz; resultados de validación en [IMPLEMENTATION_TRACKER.md](./execution/IMPLEMENTATION_TRACKER.md). Desde entonces se implementaron, como base provisional de desarrollo, los Incrementos 1 y 2 y un primer recorrido del Incremento 3 (pausado); después, avances parciales del Incremento 4 y un primer recorrido de MOD-10 del Incremento 5 (ver el tracker). Las versiones candidatas de `00_PROJECT_CONSTITUTION.md` quedan sustituidas por ADR-010.

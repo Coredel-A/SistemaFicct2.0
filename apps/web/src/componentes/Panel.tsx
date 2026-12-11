@@ -1,11 +1,20 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { NavLink, Route, Routes, useLocation } from 'react-router';
 import { cerrarSesion, tienePermiso, type Sesion } from '../api/autenticacion.ts';
-import { ErrorApi } from '../api/cliente.ts';
-import { alertasCorrespondencia, type ResumenCorrespondencia } from '../api/correspondencia.ts';
-import { fecha } from '../formato.ts';
+import type { ErrorApi } from '../api/cliente.ts';
 import AdministracionCuentas from './AdministracionCuentas.tsx';
-import EtiquetaResponsable from './correspondencia/EtiquetaResponsable.tsx';
+import ModuloCobertura from './cobertura/ModuloCobertura.tsx';
+import { EstadoVacio } from './comunes.tsx';
 import ModuloCorrespondencia from './correspondencia/ModuloCorrespondencia.tsx';
+import ModuloDocentes from './docentes/ModuloDocentes.tsx';
+import Inicio from './Inicio.tsx';
+import ModuloMalla from './malla/ModuloMalla.tsx';
+import ModuloMesas from './mesas/ModuloMesas.tsx';
+import RutaModulo from './RutaModulo.tsx';
+import { Notificaciones } from './Notificaciones.tsx';
+import ModuloOferta from './oferta/ModuloOferta.tsx';
+import ModuloPostulantes from './postulantes/ModuloPostulantes.tsx';
+import ModuloSolicitudes from './solicitudes/ModuloSolicitudes.tsx';
 
 interface Props {
   sesion: Sesion;
@@ -15,17 +24,17 @@ interface Props {
   onSesionTerminada: (error: ErrorApi) => void;
 }
 
-type Seccion = 'inicio' | 'correspondencia' | 'cuentas';
-
-const HORA = new Intl.DateTimeFormat('es-BO', {
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-});
+interface Seccion {
+  ruta: string;
+  etiqueta: string;
+  visible: boolean;
+  elemento: ReactNode;
+}
 
 /**
- * Vista de la sesión iniciada. Las secciones visibles dependen de los permisos de la sesión; la API
- * vuelve a autorizar cada operación.
+ * Vista de la sesión iniciada: barra superior, barra lateral y la sección de la dirección actual
+ * (NAVIGATION_AND_LAYOUT.md). Las secciones dependen de los permisos de la sesión; la API vuelve a
+ * autorizar cada operación.
  */
 export default function Panel({
   sesion,
@@ -34,15 +43,23 @@ export default function Panel({
   onSesionTerminada,
 }: Readonly<Props>) {
   const [cerrando, setCerrando] = useState(false);
-  const [seccion, setSeccion] = useState<Seccion>('inicio');
-  const [abrirOficio, setAbrirOficio] = useState<number>();
-  const puedeConsultar = tienePermiso(sesion, 'CONSULTAR_CORRESPONDENCIA');
-  const puedeRegistrar = tienePermiso(sesion, 'REGISTRAR_CORRESPONDENCIA');
-  const puedeCorregir = tienePermiso(sesion, 'CORREGIR_CORRESPONDENCIA');
-  const puedeAnular = tienePermiso(sesion, 'ANULAR_CORRESPONDENCIA');
-  const administraCuentas = tienePermiso(sesion, 'ADMINISTRAR_CUENTAS');
-  const minutosInactividad = Math.round(sesion.inactividadMaximaSegundos / 60);
-  const expira = new Date(sesion.expiraComoMaximoEn);
+  // Solo en pantallas angostas: en las demás, la barra lateral está siempre a la vista.
+  const [menuAbierto, setMenuAbierto] = useState(false);
+  const { pathname } = useLocation();
+  const contenido = useRef<HTMLElement>(null);
+  const puede = (p: Parameters<typeof tienePermiso>[1]) => tienePermiso(sesion, p);
+  const terminada = onSesionTerminada;
+
+  // Al cambiar de pantalla: arriba, menú cerrado y foco en el título (estándares §6).
+  const anterior = useRef(pathname);
+  useEffect(() => {
+    if (anterior.current === pathname) return;
+    anterior.current = pathname;
+    setMenuAbierto(false);
+    window.scrollTo?.(0, 0);
+    const titulo = contenido.current?.querySelector<HTMLElement>('h1');
+    (titulo ?? contenido.current)?.focus({ preventScroll: true });
+  }, [pathname]);
 
   async function salir() {
     setCerrando(true);
@@ -55,200 +72,245 @@ export default function Panel({
     }
   }
 
-  function ir(destino: Seccion, oficio?: number) {
-    setAbrirOficio(oficio);
-    setSeccion(destino);
-  }
-
-  const secciones: { id: Seccion; etiqueta: string; visible: boolean }[] = [
-    { id: 'inicio', etiqueta: 'Inicio', visible: true },
-    { id: 'correspondencia', etiqueta: 'Correspondencia', visible: puedeConsultar },
-    { id: 'cuentas', etiqueta: 'Cuentas', visible: administraCuentas },
+  const grupos: { titulo?: string; secciones: Seccion[] }[] = [
+    {
+      secciones: [
+        {
+          ruta: '/',
+          etiqueta: 'Inicio',
+          visible: true,
+          elemento: <Inicio sesion={sesion} onSesionTerminada={terminada} />,
+        },
+      ],
+    },
+    {
+      titulo: 'Gestión administrativa',
+      secciones: [
+        {
+          ruta: '/correspondencia',
+          etiqueta: 'Correspondencia',
+          visible: puede('CONSULTAR_CORRESPONDENCIA'),
+          elemento: (
+            <ModuloCorrespondencia
+              puedeRegistrar={puede('REGISTRAR_CORRESPONDENCIA')}
+              puedeCorregir={puede('CORREGIR_CORRESPONDENCIA')}
+              puedeAnular={puede('ANULAR_CORRESPONDENCIA')}
+              usuarioId={sesion.id}
+              onSesionTerminada={terminada}
+            />
+          ),
+        },
+        {
+          ruta: '/solicitudes',
+          etiqueta: 'Solicitudes',
+          visible: puede('CONSULTAR_SOLICITUDES'),
+          elemento: (
+            <ModuloSolicitudes
+              puedeRegistrar={puede('REGISTRAR_SOLICITUDES')}
+              puedeComparar={puede('COMPARAR_CASOS_ESPECIALES')}
+              puedeConfigurarLimite={puede('CONFIGURAR_LIMITE_MATERIAS')}
+              puedeRegistrarCupos={puede('REGISTRAR_CUPOS_REFERENCIA')}
+              onSesionTerminada={terminada}
+            />
+          ),
+        },
+      ],
+    },
+    {
+      titulo: 'Planificación académica',
+      secciones: [
+        {
+          ruta: '/malla',
+          etiqueta: 'Malla curricular',
+          visible: puede('CONSULTAR_MALLA'),
+          elemento: (
+            <ModuloMalla
+              puedeAdministrar={puede('ADMINISTRAR_MALLA')}
+              onSesionTerminada={terminada}
+            />
+          ),
+        },
+        {
+          ruta: '/oferta',
+          etiqueta: 'Oferta académica',
+          visible: puede('CONSULTAR_OFERTA'),
+          elemento: (
+            <ModuloOferta
+              puedeRegistrar={puede('REGISTRAR_OFERTA')}
+              puedeCorregirEnCurso={puede('CORREGIR_OFERTA_EN_CURSO')}
+              onSesionTerminada={terminada}
+            />
+          ),
+        },
+        {
+          ruta: '/mesas',
+          etiqueta: 'Mesas y cursos',
+          visible: puede('CONSULTAR_MESAS_Y_CURSOS'),
+          elemento: (
+            <ModuloMesas
+              puedeRegistrar={puede('REGISTRAR_MESAS_Y_CURSOS')}
+              consultaCartas={puede('CONSULTAR_CARTAS_MESA')}
+              registraCartas={puede('REGISTRAR_CARTAS_MESA')}
+              onSesionTerminada={terminada}
+            />
+          ),
+        },
+      ],
+    },
+    {
+      titulo: 'Personal docente',
+      secciones: [
+        {
+          ruta: '/docentes',
+          etiqueta: 'Docentes',
+          visible: puede('CONSULTAR_DOCENTES'),
+          elemento: (
+            <ModuloDocentes
+              puedeAdministrar={puede('ADMINISTRAR_DOCENTES')}
+              onSesionTerminada={terminada}
+            />
+          ),
+        },
+        {
+          ruta: '/cobertura',
+          etiqueta: 'Cobertura docente',
+          visible: puede('CONSULTAR_COBERTURA'),
+          elemento: (
+            <ModuloCobertura
+              puedeRegistrar={puede('REGISTRAR_COBERTURA')}
+              onSesionTerminada={terminada}
+            />
+          ),
+        },
+        {
+          ruta: '/postulantes',
+          etiqueta: 'Postulantes',
+          visible: puede('CONSULTAR_POSTULANTES'),
+          elemento: (
+            <ModuloPostulantes
+              puedeRegistrar={puede('REGISTRAR_POSTULANTES')}
+              puedeGestionarCv={puede('GESTIONAR_CV_POSTULANTES')}
+              onSesionTerminada={terminada}
+            />
+          ),
+        },
+      ],
+    },
+    {
+      titulo: 'Administración',
+      secciones: [
+        {
+          ruta: '/cuentas',
+          etiqueta: 'Cuentas',
+          visible: puede('ADMINISTRAR_CUENTAS'),
+          elemento: <AdministracionCuentas sesion={sesion} onSesionTerminada={terminada} />,
+        },
+      ],
+    },
   ];
+  // Un grupo sin secciones permitidas no se muestra.
+  const gruposVisibles = grupos
+    .map((g) => ({ ...g, secciones: g.secciones.filter((s) => s.visible) }))
+    .filter((g) => g.secciones.length > 0);
 
   return (
-    <div className="pagina">
-      <a className="saltar-contenido" href="#contenido">
-        Saltar al contenido
-      </a>
-      <header className="barra">
-        <div className="barra__interior">
-          <div className="marca">
-            <span className="marca__sigla">FICCT · UAGRM</span>
-            <span className="marca__nombre">Dirección de Carrera de Ingeniería en Sistemas</span>
-          </div>
-          <div className="barra__acciones">
-            {estadoApi}
-            <section aria-label="Sesión" className="usuario">
-              <p className="usuario__datos">
-                <span className="usuario__nombre">{sesion.nombreCompleto}</span>
-                <span className="usuario__perfil">{sesion.perfilDescripcion}</span>
-              </p>
-              <button
-                type="button"
-                className="boton boton--claro"
-                onClick={salir}
-                disabled={cerrando}
-              >
-                {cerrando ? 'Cerrando…' : 'Cerrar sesión'}
-              </button>
-            </section>
-          </div>
-        </div>
-        <nav className="navegacion" aria-label="Secciones">
-          <ul className="navegacion__lista">
-            {secciones
-              .filter((s) => s.visible)
-              .map((s) => (
-                <li key={s.id}>
-                  <button
-                    type="button"
-                    className="navegacion__enlace"
-                    aria-current={seccion === s.id ? 'page' : undefined}
-                    onClick={() => ir(s.id)}
-                  >
-                    {s.etiqueta}
-                  </button>
-                </li>
-              ))}
-          </ul>
-        </nav>
-      </header>
-
-      <main id="contenido" className="contenido" tabIndex={-1}>
-        {seccion === 'inicio' && (
-          <>
-            <div className="encabezado-pagina">
-              <h1>Inicio</h1>
-              <p className="nota">
-                Por seguridad, la sesión se cierra tras {minutosInactividad} minutos sin actividad
-                {Number.isNaN(expira.getTime())
-                  ? ''
-                  : ` y, como máximo, a las ${HORA.format(expira)}`}
-                .
-              </p>
+    <Notificaciones>
+      <div className="pagina">
+        <a className="saltar-contenido" href="#contenido">
+          Saltar al contenido
+        </a>
+        <header className="barra">
+          <div className="barra__interior">
+            <button
+              type="button"
+              className="boton boton--claro barra__menu"
+              aria-expanded={menuAbierto}
+              aria-controls="menu-lateral"
+              onClick={() => setMenuAbierto((v) => !v)}
+            >
+              {menuAbierto ? 'Cerrar menú' : 'Menú'}
+            </button>
+            <div className="marca">
+              <span className="marca__sigla">FICCT · UAGRM</span>
+              <span className="marca__nombre">Dirección de Carrera de Ingeniería en Sistemas</span>
             </div>
-            {puedeConsultar ? (
-              <ResumenAlertas
-                usuarioId={sesion.id}
-                onAbrir={(id) => ir('correspondencia', id)}
-                onVerCorrespondencia={() => ir('correspondencia')}
-                onSesionTerminada={onSesionTerminada}
-              />
-            ) : (
-              <section className="tarjeta tarjeta--vacia" aria-labelledby="titulo-perfil">
-                <h2 id="titulo-perfil">Perfil {sesion.perfilDescripcion}</h2>
-                <p>Su sesión está activa. No tiene secciones habilitadas por ahora.</p>
+            <div className="barra__acciones">
+              {estadoApi}
+              <section aria-label="Sesión" className="usuario">
+                <p className="usuario__datos">
+                  <span className="usuario__nombre">{sesion.nombreCompleto}</span>
+                  <span className="usuario__perfil">{sesion.perfilDescripcion}</span>
+                </p>
+                <button
+                  type="button"
+                  className="boton boton--claro"
+                  onClick={salir}
+                  disabled={cerrando}
+                >
+                  {cerrando ? 'Cerrando…' : 'Cerrar sesión'}
+                </button>
               </section>
-            )}
-          </>
-        )}
-        {seccion === 'correspondencia' && puedeConsultar && (
-          <ModuloCorrespondencia
-            key={abrirOficio ?? 'lista'}
-            puedeRegistrar={puedeRegistrar}
-            puedeCorregir={puedeCorregir}
-            puedeAnular={puedeAnular}
-            usuarioId={sesion.id}
-            abrirId={abrirOficio}
-            onSesionTerminada={onSesionTerminada}
-          />
-        )}
-        {seccion === 'cuentas' && administraCuentas && (
-          <AdministracionCuentas sesion={sesion} onSesionTerminada={onSesionTerminada} />
-        )}
-      </main>
-    </div>
+            </div>
+          </div>
+        </header>
+
+        <div className="cuerpo">
+          <nav
+            id="menu-lateral"
+            className={`lateral${menuAbierto ? ' lateral--abierto' : ''}`}
+            aria-label="Secciones"
+          >
+            {gruposVisibles.map((g) => (
+              <div key={g.titulo ?? 'inicio'} className="lateral__grupo">
+                {g.titulo && <p className="lateral__titulo">{g.titulo}</p>}
+                <ul className="lateral__lista" aria-label={g.titulo}>
+                  {g.secciones.map((s) => (
+                    <li key={s.ruta}>
+                      <NavLink to={s.ruta} end={s.ruta === '/'} className="lateral__enlace">
+                        {s.etiqueta}
+                      </NavLink>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </nav>
+
+          <main ref={contenido} id="contenido" className="contenido" tabIndex={-1}>
+            <Routes>
+              {gruposVisibles.flatMap((g) =>
+                g.secciones.map((s) => (
+                  <Route
+                    key={s.ruta}
+                    path={s.ruta === '/' ? '/' : `${s.ruta}/*`}
+                    element={
+                      <RutaModulo base={s.ruta === '/' ? '' : s.ruta}>{s.elemento}</RutaModulo>
+                    }
+                  />
+                )),
+              )}
+              <Route path="*" element={<NoDisponible />} />
+            </Routes>
+          </main>
+        </div>
+      </div>
+    </Notificaciones>
   );
 }
 
-/**
- * Bandeja compartida de avisos (RF-08): oficios no anulados con fecha de seguimiento alcanzada y
- * sin respuesta. Identifica los asignados a la persona en sesión y permite ver solo esos.
- */
-function ResumenAlertas({
-  usuarioId,
-  onAbrir,
-  onVerCorrespondencia,
-  onSesionTerminada,
-}: Readonly<{
-  usuarioId: number;
-  onAbrir: (id: number) => void;
-  onVerCorrespondencia: () => void;
-  onSesionTerminada: (error: ErrorApi) => void;
-}>) {
-  const [alertas, setAlertas] = useState<ResumenCorrespondencia[]>();
-  const [error, setError] = useState<string>();
-  const [soloMias, setSoloMias] = useState(false);
-
-  useEffect(() => {
-    let vigente = true;
-    alertasCorrespondencia(soloMias)
-      .then((lista) => {
-        if (vigente) setAlertas(lista);
-      })
-      .catch((e: unknown) => {
-        if (!vigente) return;
-        if (e instanceof ErrorApi && e.esSesionTerminada) onSesionTerminada(e);
-        else setError(e instanceof ErrorApi ? e.message : 'No se pudieron cargar las alertas.');
-      });
-    return () => {
-      vigente = false;
-    };
-  }, [onSesionTerminada, soloMias]);
-
+/** Dirección inexistente o sección no permitida para la sesión (estándares §4.6). */
+export function NoDisponible() {
   return (
-    <section className="tarjeta" aria-labelledby="titulo-resumen-alertas">
-      <div className="seccion__encabezado seccion__encabezado--acciones">
-        <h2 id="titulo-resumen-alertas">Seguimiento de correspondencia</h2>
-        <label className="casilla">
-          <input
-            type="checkbox"
-            checked={soloMias}
-            onChange={(e) => {
-              setAlertas(undefined);
-              setSoloMias(e.target.checked);
-            }}
-          />
-          Solo asignados a mí
-        </label>
-        <button type="button" className="boton boton--secundario" onClick={onVerCorrespondencia}>
-          Ir a correspondencia
-        </button>
-      </div>
-      {error && (
-        <p role="alert" className="mensaje mensaje--error">
-          {error}
-        </p>
-      )}
-      {!error && alertas === undefined && <p className="nota">Cargando alertas…</p>}
-      {alertas?.length === 0 && (
-        <p className="nota">
-          {soloMias
-            ? 'No hay avisos asignados a usted.'
-            : 'No hay oficios con fecha de seguimiento alcanzada sin respuesta.'}
-        </p>
-      )}
-      {alertas && alertas.length > 0 && (
-        <>
-          <p className="mensaje mensaje--aviso">
-            {alertas.length === 1
-              ? 'Hay 1 oficio con fecha de seguimiento alcanzada y sin respuesta registrada.'
-              : `Hay ${alertas.length} oficios con fecha de seguimiento alcanzada y sin respuesta registrada.`}
-          </p>
-          <ul className="lista-alertas">
-            {alertas.slice(0, 8).map((a) => (
-              <li key={a.id}>
-                <button type="button" className="enlace" onClick={() => onAbrir(a.id)}>
-                  N.º {a.id} · {a.asunto ?? a.referenciaExterna ?? 'Sin asunto'}
-                </button>{' '}
-                <span className="nota nota--pequena">seguimiento: {fecha(a.fechaSeguimiento)}</span>{' '}
-                <EtiquetaResponsable responsable={a.responsable} usuarioId={usuarioId} />
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </section>
+    <EstadoVacio
+      titulo="Esta página no está disponible"
+      icono="alerta"
+      accion={
+        <NavLink to="/" className="boton boton--secundario">
+          Ir al inicio
+        </NavLink>
+      }
+    >
+      La dirección no existe o su perfil no tiene acceso a esta sección.
+    </EstadoVacio>
   );
 }

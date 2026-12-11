@@ -107,6 +107,94 @@ public class SecurityConfiguration {
                 .hasAuthority(registrarCorrespondencia)
                 .requestMatchers(HttpMethod.PUT, "/api/correspondencia/**")
                 .hasAuthority(registrarCorrespondencia)
+                // Incremento 3: solicitudes y casos especiales. Sin PUT ni DELETE.
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/tramites",
+                    "/api/tramites/**",
+                    "/api/solicitudes",
+                    "/api/solicitudes/**",
+                    "/api/casos-especiales/limite-materias",
+                    "/api/casos-especiales/cupos")
+                .hasAuthority(Permiso.CONSULTAR_SOLICITUDES.autoridad())
+                .requestMatchers(HttpMethod.GET, "/api/casos-especiales/comparacion")
+                .hasAuthority(Permiso.COMPARAR_CASOS_ESPECIALES.autoridad())
+                .requestMatchers(HttpMethod.POST, "/api/tramites/*/requisitos")
+                .hasAuthority(Permiso.ADMINISTRAR_CATALOGO_REQUISITOS.autoridad())
+                .requestMatchers(HttpMethod.POST, "/api/solicitudes", "/api/solicitudes/**")
+                .hasAuthority(Permiso.REGISTRAR_SOLICITUDES.autoridad())
+                .requestMatchers(HttpMethod.POST, "/api/casos-especiales/limite-materias")
+                .hasAuthority(Permiso.CONFIGURAR_LIMITE_MATERIAS.autoridad())
+                .requestMatchers(HttpMethod.POST, "/api/casos-especiales/cupos")
+                .hasAuthority(Permiso.REGISTRAR_CUPOS_REFERENCIA.autoridad())
+                // Incremento 4, MOD-08: malla curricular versionada. Sin PUT ni DELETE.
+                .requestMatchers(HttpMethod.GET, "/api/mallas", "/api/mallas/**")
+                .hasAuthority(Permiso.CONSULTAR_MALLA.autoridad())
+                // Vigencia y equivalencias: solo Director (DEC-F-023, validado el 2026-12-11).
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/mallas",
+                    "/api/mallas/*/vigencia",
+                    "/api/mallas/*/vigencia/retiro",
+                    "/api/mallas/equivalencias",
+                    "/api/mallas/equivalencias/*/anulacion")
+                .hasAuthority(Permiso.ADMINISTRAR_MALLA.autoridad())
+                // Incremento 4, MOD-09: directorio de docentes activos. Sin PUT ni DELETE.
+                .requestMatchers(HttpMethod.GET, "/api/docentes", "/api/docentes/**")
+                .hasAuthority(Permiso.CONSULTAR_DOCENTES.autoridad())
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/docentes",
+                    "/api/docentes/*/vigencias",
+                    "/api/docentes/*/datos")
+                .hasAuthority(Permiso.ADMINISTRAR_DOCENTES.autoridad())
+                // Incremento 4, MOD-06: oferta por periodo. Sin PUT ni DELETE.
+                .requestMatchers(HttpMethod.GET, "/api/ofertas", "/api/ofertas/**")
+                .hasAuthority(Permiso.CONSULTAR_OFERTA.autoridad())
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/ofertas",
+                    "/api/ofertas/*/estado",
+                    "/api/ofertas/*/documentos")
+                .hasAuthority(Permiso.REGISTRAR_OFERTA.autoridad())
+                // Incremento 4, MOD-07: mesas examinadora y extraordinaria, curso de verano.
+                // Sin PUT ni DELETE.
+                .requestMatchers(HttpMethod.GET, "/api/mesas-cursos", "/api/mesas-cursos/**")
+                .hasAuthority(Permiso.CONSULTAR_MESAS_Y_CURSOS.autoridad())
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/mesas-cursos",
+                    "/api/mesas-cursos/*/versiones",
+                    "/api/mesas-cursos/*/versiones/*/estado",
+                    "/api/mesas-cursos/*/versiones/*/oficios")
+                .hasAuthority(Permiso.REGISTRAR_MESAS_Y_CURSOS.autoridad())
+                // Cartas de estudiantes que piden mesa extraordinaria. Sin PUT ni DELETE.
+                .requestMatchers(HttpMethod.GET, "/api/cartas-mesa", "/api/cartas-mesa/**")
+                .hasAuthority(Permiso.CONSULTAR_CARTAS_MESA.autoridad())
+                .requestMatchers(HttpMethod.POST, "/api/cartas-mesa")
+                .hasAuthority(Permiso.REGISTRAR_CARTAS_MESA.autoridad())
+                // Incremento 4, MOD-09: cobertura docente. Sin PUT ni DELETE.
+                .requestMatchers(HttpMethod.GET, "/api/coberturas", "/api/coberturas/**")
+                .hasAuthority(Permiso.CONSULTAR_COBERTURA.autoridad())
+                .requestMatchers(HttpMethod.POST, "/api/coberturas", "/api/coberturas/*/estado")
+                .hasAuthority(Permiso.REGISTRAR_COBERTURA.autoridad())
+                // Incremento 5, MOD-10: convocatorias y postulaciones docentes. Solo Dirección
+                // (DEC-F-014); el CV exige además su propio permiso. Sin PUT ni DELETE.
+                .requestMatchers(
+                    HttpMethod.GET, "/api/convocatorias-docentes", "/api/convocatorias-docentes/**")
+                .hasAuthority(Permiso.CONSULTAR_POSTULANTES.autoridad())
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/convocatorias-docentes",
+                    "/api/convocatorias-docentes/*/postulaciones")
+                .hasAuthority(Permiso.REGISTRAR_POSTULANTES.autoridad())
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/postulaciones-docentes/configuracion-cv",
+                    "/api/postulaciones-docentes/*/curriculums/*")
+                .hasAuthority(Permiso.GESTIONAR_CV_POSTULANTES.autoridad())
+                .requestMatchers(HttpMethod.GET, "/api/postulaciones-docentes/*")
+                .hasAuthority(Permiso.CONSULTAR_POSTULANTES.autoridad())
                 .anyRequest()
                 .denyAll())
         .csrf(csrf -> csrf.spa())

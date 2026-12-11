@@ -3,80 +3,96 @@ import { Link, Route, Routes, useParams } from 'react-router';
 import type { ErrorApi } from '../../api/cliente.ts';
 import type { Pagina } from '../../api/paginacion.ts';
 import {
+  ETIQUETA_CONVOCATORIA,
+  ETIQUETA_POSTULACION,
+  SIGUIENTE_CONVOCATORIA,
+  SIGUIENTES_POSTULACION,
+  cambiarEstadoConvocatoria,
+  cambiarEstadoPostulacion,
   listarConvocatorias,
   listarPostulaciones,
   obtenerConfiguracionCurriculum,
   obtenerConvocatoria,
   obtenerPostulacion,
+  recibe,
+  reemplazarCurriculum,
   registrarConvocatoria,
   registrarPostulacion,
+  registrarRecepcion,
   rutaCurriculum,
   type ConfiguracionCurriculum,
   type DetalleConvocatoria,
   type DetallePostulacion,
+  type EstadoConvocatoria,
+  type EstadoPostulacion,
+  type NuevaPostulacion,
   type ResumenConvocatoria,
   type ResumenPostulacion,
 } from '../../api/postulantes.ts';
 import { fecha, fechaHora, tamano } from '../../formato.ts';
+import CajonFormulario from '../CajonFormulario.tsx';
+import { Campo, Datos, EstadoVacio, Etiqueta, LineaDeTiempo, type Tono } from '../comunes.tsx';
+import EncabezadoPagina, { type Miga } from '../EncabezadoPagina.tsx';
 import MensajeError from '../MensajeError.tsx';
+import { useAvisoCambios, useNavegacionModulo } from '../navegacion.tsx';
 import { Paginacion } from '../Paginacion.tsx';
-import { useNavegacionModulo } from '../navegacion.tsx';
+import TablaDatos from '../TablaDatos.tsx';
+import useConfirmacion from '../useConfirmacion.tsx';
 import { useManejoErrores } from '../useManejoErrores.ts';
+import { useNotificar } from '../useNotificar.ts';
 
 interface Props {
+  /** Director: convocatorias, estados y postulaciones. */
   puedeRegistrar: boolean;
+  /** Director: datos de la postulación, CV y evaluación. */
   puedeGestionarCv: boolean;
+  /** Secretaría: solo la recepción física, sin ver postulaciones ni CV. */
+  puedeRecibir: boolean;
   onSesionTerminada: (error: ErrorApi) => void;
 }
 
+const TONO_CONVOCATORIA: Record<EstadoConvocatoria, Tono> = {
+  BORRADOR: 'neutra',
+  ABIERTA: 'exito',
+  CERRADA: 'aviso',
+  FINALIZADA: 'apagada',
+};
+
+const TONO_POSTULACION: Record<EstadoPostulacion, Tono> = {
+  RECIBIDA: 'info',
+  FUERA_DE_PLAZO: 'aviso',
+  EN_EVALUACION: 'neutra',
+  SELECCIONADA: 'exito',
+  NO_SELECCIONADA: 'apagada',
+};
+
+function EstadoConvocatoriaEtiqueta({ estado }: Readonly<{ estado: EstadoConvocatoria }>) {
+  return <Etiqueta tono={TONO_CONVOCATORIA[estado]}>{ETIQUETA_CONVOCATORIA[estado]}</Etiqueta>;
+}
+
+function EstadoPostulacionEtiqueta({ estado }: Readonly<{ estado: EstadoPostulacion }>) {
+  return <Etiqueta tono={TONO_POSTULACION[estado]}>{ETIQUETA_POSTULACION[estado]}</Etiqueta>;
+}
+
 /**
- * Convocatorias de postulantes docentes (Incremento 5, MOD-10; DEC-F-014). Solo Dirección. Las
- * postulaciones y sus CV se registran a mano desde lo recibido por correo; están separados del
- * directorio de docentes activos y el sistema no evalúa ni selecciona.
- * Direcciones: `/postulantes`, `/postulantes/nueva`, `/postulantes/:id` y
+ * Convocatorias de postulantes docentes (Incremento 5, MOD-10; validación del 2026-12-11).
+ * Dirección registra, abre, cierra y finaliza convocatorias, registra postulaciones con sus datos
+ * mínimos y CV, y evalúa. Secretaría solo registra recepciones físicas. El sistema no puntúa ni
+ * selecciona. Direcciones: `/postulantes`, `/postulantes/nueva`, `/postulantes/:id` y
  * `/postulantes/:id/postulaciones/:pid`.
  */
-export default function ModuloPostulantes({
-  puedeRegistrar,
-  puedeGestionarCv,
-  onSesionTerminada,
-}: Readonly<Props>) {
-  const { ir } = useNavegacionModulo();
+export default function ModuloPostulantes(props: Readonly<Props>) {
+  const { puedeRegistrar, puedeGestionarCv, onSesionTerminada } = props;
   return (
     <Routes>
-      <Route
-        index
-        element={
-          <ListaConvocatorias
-            puedeRegistrar={puedeRegistrar}
-            onAbrir={(id) => ir(`/${id}`)}
-            onNueva={() => ir('/nueva')}
-            onSesionTerminada={onSesionTerminada}
-          />
-        }
-      />
+      <Route index element={<ListaConvocatorias {...props} />} />
       {puedeRegistrar && (
         <Route
           path="nueva"
-          element={
-            <FormularioConvocatoria
-              onRegistrada={(c) => ir(`/${c.convocatoria.id}`, { reemplazar: true })}
-              onCancelar={() => ir('')}
-              onSesionTerminada={onSesionTerminada}
-            />
-          }
+          element={<FormularioConvocatoria onSesionTerminada={onSesionTerminada} />}
         />
       )}
-      <Route
-        path=":id"
-        element={
-          <ConvocatoriaRuta
-            puedeRegistrar={puedeRegistrar}
-            puedeGestionarCv={puedeGestionarCv}
-            onSesionTerminada={onSesionTerminada}
-          />
-        }
-      />
+      <Route path=":id" element={<ConvocatoriaRuta {...props} />} />
       {puedeGestionarCv && (
         <Route
           path=":id/postulaciones/:pid"
@@ -87,172 +103,127 @@ export default function ModuloPostulantes({
   );
 }
 
-function ConvocatoriaRuta({
-  puedeRegistrar,
-  puedeGestionarCv,
-  onSesionTerminada,
-}: Readonly<Props>) {
+function useMigas(): Miga[] {
+  const { ruta } = useNavegacionModulo();
+  return [{ etiqueta: 'Postulantes docentes', ruta: ruta() }];
+}
+
+function ConvocatoriaRuta(props: Readonly<Props>) {
   const id = Number(useParams().id);
-  const { ir } = useNavegacionModulo();
-  return (
-    <DetalleConvocatoriaVista
-      key={id}
-      id={id}
-      puedeRegistrar={puedeRegistrar}
-      puedeAbrir={puedeGestionarCv}
-      onAbrir={(pid) => ir(`/${id}/postulaciones/${pid}`)}
-      onVolver={() => ir('')}
-      onSesionTerminada={onSesionTerminada}
-    />
-  );
+  return <DetalleConvocatoriaVista key={id} id={id} {...props} />;
 }
 
 function PostulacionRuta({
   onSesionTerminada,
 }: Readonly<{ onSesionTerminada: (error: ErrorApi) => void }>) {
   const { id, pid } = useParams();
-  const { ir } = useNavegacionModulo();
   return (
     <DetallePostulacionVista
       key={pid}
       id={Number(pid)}
-      onVolver={() => ir(`/${id}`)}
+      convocatoriaId={Number(id)}
       onSesionTerminada={onSesionTerminada}
     />
   );
 }
 
-function ListaConvocatorias({
-  puedeRegistrar,
-  onAbrir,
-  onNueva,
-  onSesionTerminada,
-}: Readonly<{
-  puedeRegistrar: boolean;
-  onAbrir: (id: number) => void;
-  onNueva: () => void;
-  onSesionTerminada: (error: ErrorApi) => void;
-}>) {
+function ListaConvocatorias({ puedeRegistrar, puedeRecibir, onSesionTerminada }: Readonly<Props>) {
+  const { ir, ruta } = useNavegacionModulo();
   const [pagina, setPagina] = useState(0);
   const [resultado, setResultado] = useState<Pagina<ResumenConvocatoria>>();
-  const convocatorias = resultado?.elementos;
   const { error, manejar } = useManejoErrores(onSesionTerminada);
 
   useEffect(() => {
     let vigente = true;
     listarConvocatorias(pagina)
-      .then((r) => {
-        if (vigente) setResultado(r);
-      })
-      .catch((e: unknown) => {
-        if (vigente) manejar(e);
-      });
+      .then((r) => vigente && setResultado(r))
+      .catch((e: unknown) => vigente && manejar(e));
     return () => {
       vigente = false;
     };
   }, [pagina, manejar]);
 
   return (
-    <section aria-labelledby="titulo-postulantes" className="seccion">
-      <div className="seccion__encabezado seccion__encabezado--acciones">
-        <h1 id="titulo-postulantes">Postulantes docentes</h1>
-        {puedeRegistrar && (
-          <button type="button" className="boton boton--primario" onClick={onNueva}>
-            Registrar convocatoria
-          </button>
-        )}
-      </div>
-      <p className="nota">
-        Convocatorias y postulaciones recibidas por el correo oficial, registradas a mano. Acceso
-        restringido a Dirección. Un postulante no forma parte del directorio de docentes activos y
-        el sistema no evalúa ni selecciona.
-      </p>
+    <div className="seccion">
+      <EncabezadoPagina
+        titulo="Postulantes docentes"
+        descripcion={
+          puedeRegistrar
+            ? 'Convocatorias y postulaciones recibidas, registradas a mano. Las postulaciones se evalúan con la convocatoria cerrada; el sistema no puntúa ni selecciona. Un postulante no forma parte del directorio de docentes activos.'
+            : 'Elija la convocatoria para registrar una postulación entregada en físico. Las postulaciones, los CV y la evaluación son de Dirección.'
+        }
+        acciones={
+          puedeRegistrar && (
+            <button type="button" className="boton boton--primario" onClick={() => ir('/nueva')}>
+              Registrar convocatoria
+            </button>
+          )
+        }
+      />
       <MensajeError error={error} />
-      <div className="tarjeta tarjeta--tabla">
-        <section
-          className="tabla-desplazable"
-          aria-labelledby="titulo-lista-convocatorias"
-          tabIndex={0}
-        >
-          <table>
-            <caption id="titulo-lista-convocatorias">
-              Convocatorias{resultado ? ` (${resultado.total})` : ''}
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Título</th>
-                <th scope="col">Fechas</th>
-                <th scope="col">Postulaciones</th>
-                <th scope="col">
-                  <span className="solo-lector">Abrir</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {(convocatorias === undefined || convocatorias.length === 0) && !error && (
-                <tr>
-                  <td colSpan={4} className="tabla__vacia">
-                    {convocatorias === undefined
-                      ? 'Cargando…'
-                      : 'No hay convocatorias registradas.'}
-                  </td>
-                </tr>
-              )}
-              {convocatorias?.map((c) => (
-                <tr key={c.id}>
-                  <td>{c.titulo}</td>
-                  <td>
-                    {fecha(c.fechaInicio)} – {fecha(c.fechaCierre)}
-                  </td>
-                  <td>{c.postulaciones}</td>
-                  <td className="tabla__acciones">
-                    <button
-                      type="button"
-                      className="boton boton--secundario boton--pequeno"
-                      onClick={() => onAbrir(c.id)}
-                    >
-                      Ver <span className="solo-lector">{c.titulo}</span>
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-        <Paginacion resultado={resultado} onCambiar={setPagina} />
-      </div>
-    </section>
+      <TablaDatos
+        titulo="Convocatorias"
+        total={resultado?.total}
+        filas={resultado?.elementos}
+        error={Boolean(error)}
+        clave={(c) => c.id}
+        vacio={
+          <EstadoVacio titulo="Sin convocatorias" icono="documento">
+            {puedeRecibir && !puedeRegistrar
+              ? 'Dirección aún no registró convocatorias.'
+              : 'No hay convocatorias registradas.'}
+          </EstadoVacio>
+        }
+        columnas={[
+          { titulo: 'Título', celda: (c) => <Link to={ruta(`/${c.id}`)}>{c.titulo}</Link> },
+          {
+            titulo: 'Fechas',
+            celda: (c) => `${fecha(c.fechaInicio)} – ${fecha(c.fechaCierre)}`,
+          },
+          { titulo: 'Estado', celda: (c) => <EstadoConvocatoriaEtiqueta estado={c.estado} /> },
+          ...(puedeRegistrar
+            ? [
+                {
+                  titulo: 'Postulaciones',
+                  celda: (c: ResumenConvocatoria) => c.postulaciones,
+                  clase: 'tabla__numero',
+                },
+              ]
+            : []),
+        ]}
+        pie={<Paginacion resultado={resultado} onCambiar={setPagina} />}
+      />
+    </div>
   );
 }
 
 function FormularioConvocatoria({
-  onRegistrada,
-  onCancelar,
   onSesionTerminada,
-}: Readonly<{
-  onRegistrada: (c: DetalleConvocatoria) => void;
-  onCancelar: () => void;
-  onSesionTerminada: (error: ErrorApi) => void;
-}>) {
+}: Readonly<{ onSesionTerminada: (error: ErrorApi) => void }>) {
+  const { ir } = useNavegacionModulo();
+  const migas = useMigas();
   const [titulo, setTitulo] = useState('');
   const [inicio, setInicio] = useState('');
   const [cierre, setCierre] = useState('');
   const [criterios, setCriterios] = useState('');
   const [enviando, setEnviando] = useState(false);
   const { error, manejar } = useManejoErrores(onSesionTerminada);
+  const { aviso, liberar } = useAvisoCambios(
+    [titulo, inicio, cierre, criterios].some((v) => v !== ''),
+  );
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
     setEnviando(true);
     try {
-      onRegistrada(
-        await registrarConvocatoria({
-          titulo: titulo.trim(),
-          fechaInicio: inicio,
-          fechaCierre: cierre,
-          criterios: criterios.trim(),
-        }),
-      );
+      const c = await registrarConvocatoria({
+        titulo: titulo.trim(),
+        fechaInicio: inicio,
+        fechaCierre: cierre,
+        criterios: criterios.trim(),
+      });
+      liberar();
+      ir(`/${c.convocatoria.id}`, { reemplazar: true });
     } catch (err) {
       manejar(err);
       setEnviando(false);
@@ -260,17 +231,15 @@ function FormularioConvocatoria({
   }
 
   return (
-    <section aria-labelledby="titulo-nueva-convocatoria" className="seccion">
-      <div className="seccion__encabezado">
-        <h1 id="titulo-nueva-convocatoria">Registrar convocatoria</h1>
-      </div>
-      <p className="nota">
-        Copie los criterios tal como se publicaron para esta convocatoria. Quedan guardados con ella
-        y no se aplican a otras convocatorias ni se evalúan automáticamente.
-      </p>
-      <form className="tarjeta formulario" onSubmit={enviar}>
-        <div className="campo">
-          <label htmlFor="convocatoria-titulo">Título</label>
+    <div className="seccion">
+      {aviso}
+      <EncabezadoPagina
+        titulo="Registrar convocatoria"
+        migas={migas}
+        descripcion="Queda en borrador hasta que la abra. Copie los criterios tal como se publicaron: se guardan con esta convocatoria y no se evalúan automáticamente."
+      />
+      <form className="tarjeta formulario" onSubmit={enviar} aria-label="Registrar convocatoria">
+        <Campo id="convocatoria-titulo" etiqueta="Título" completo>
           <input
             id="convocatoria-titulo"
             required
@@ -278,9 +247,8 @@ function FormularioConvocatoria({
             value={titulo}
             onChange={(e) => setTitulo(e.target.value)}
           />
-        </div>
-        <div className="campo">
-          <label htmlFor="convocatoria-inicio">Fecha de inicio</label>
+        </Campo>
+        <Campo id="convocatoria-inicio" etiqueta="Fecha de inicio">
           <input
             id="convocatoria-inicio"
             type="date"
@@ -288,9 +256,8 @@ function FormularioConvocatoria({
             value={inicio}
             onChange={(e) => setInicio(e.target.value)}
           />
-        </div>
-        <div className="campo">
-          <label htmlFor="convocatoria-cierre">Fecha de cierre</label>
+        </Campo>
+        <Campo id="convocatoria-cierre" etiqueta="Fecha de cierre">
           <input
             id="convocatoria-cierre"
             type="date"
@@ -299,9 +266,8 @@ function FormularioConvocatoria({
             value={cierre}
             onChange={(e) => setCierre(e.target.value)}
           />
-        </div>
-        <div className="campo">
-          <label htmlFor="convocatoria-criterios">Criterios publicados</label>
+        </Campo>
+        <Campo id="convocatoria-criterios" etiqueta="Criterios publicados" completo>
           <textarea
             id="convocatoria-criterios"
             required
@@ -310,448 +276,784 @@ function FormularioConvocatoria({
             value={criterios}
             onChange={(e) => setCriterios(e.target.value)}
           />
-        </div>
+        </Campo>
         <MensajeError error={error} />
         <div className="formulario__acciones">
           <button type="submit" className="boton boton--primario" disabled={enviando}>
             {enviando ? 'Registrando…' : 'Registrar convocatoria'}
           </button>
-          <button type="button" className="boton boton--secundario" onClick={onCancelar}>
+          <button type="button" className="boton boton--secundario" onClick={() => ir('')}>
             Cancelar
           </button>
         </div>
       </form>
-    </section>
+    </div>
   );
 }
 
 function DetalleConvocatoriaVista({
   id,
   puedeRegistrar,
-  puedeAbrir,
-  onAbrir,
-  onVolver,
+  puedeGestionarCv,
+  puedeRecibir,
   onSesionTerminada,
-}: Readonly<{
-  id: number;
-  puedeRegistrar: boolean;
-  puedeAbrir: boolean;
-  onAbrir: (id: number) => void;
-  onVolver: () => void;
-  onSesionTerminada: (error: ErrorApi) => void;
-}>) {
+}: Readonly<Props & { id: number }>) {
+  const migas = useMigas();
+  const { ruta } = useNavegacionModulo();
+  const notificar = useNotificar();
+  const { confirmar, elemento: confirmacion } = useConfirmacion();
   const [detalle, setDetalle] = useState<DetalleConvocatoria>();
   const [pagina, setPagina] = useState(0);
   const [recarga, setRecarga] = useState(0);
   const [resultado, setResultado] = useState<Pagina<ResumenPostulacion>>();
-  const postulaciones = resultado?.elementos;
-  const { error, manejar } = useManejoErrores(onSesionTerminada);
+  const [registrando, setRegistrando] = useState(false);
+  const [cambiando, setCambiando] = useState(false);
+  const { error, setError, manejar } = useManejoErrores(onSesionTerminada);
 
   useEffect(() => {
     let vigente = true;
     obtenerConvocatoria(id)
-      .then((d) => {
-        if (vigente) setDetalle(d);
-      })
-      .catch((e: unknown) => {
-        if (vigente) manejar(e);
-      });
+      .then((d) => vigente && setDetalle(d))
+      .catch((e: unknown) => vigente && manejar(e));
     return () => {
       vigente = false;
     };
   }, [id, manejar]);
 
   useEffect(() => {
+    if (!puedeRegistrar) return;
     let vigente = true;
     listarPostulaciones(id, pagina)
-      .then((r) => {
-        if (vigente) setResultado(r);
-      })
-      .catch((e: unknown) => {
-        if (vigente) manejar(e);
-      });
+      .then((r) => vigente && setResultado(r))
+      .catch((e: unknown) => vigente && manejar(e));
     return () => {
       vigente = false;
     };
-  }, [id, pagina, recarga, manejar]);
+  }, [id, pagina, recarga, puedeRegistrar, manejar]);
 
   const c = detalle?.convocatoria;
+  const siguiente = c && puedeRegistrar ? SIGUIENTE_CONVOCATORIA[c.estado] : undefined;
+  // Director con CV registra la postulación; Secretaría, la recepción física.
+  const registra = puedeRegistrar && puedeGestionarCv;
+  const puedeAnotar = c !== undefined && recibe(c.estado) && (registra || puedeRecibir);
+
+  async function avanzar() {
+    if (!c || !siguiente) return;
+    const si = await confirmar({
+      titulo: siguiente.accion,
+      confirmar: siguiente.accion,
+      texto:
+        siguiente.estado === 'ABIERTA'
+          ? 'La convocatoria empezará a recibir postulaciones.'
+          : siguiente.estado === 'CERRADA'
+            ? 'Ya no se reemplazan CV y empieza la evaluación. Las postulaciones que lleguen después quedan fuera de plazo.'
+            : 'La convocatoria queda finalizada y no recibe más postulaciones. El cambio no se puede deshacer.',
+    });
+    if (!si) return;
+    setCambiando(true);
+    setError(undefined);
+    try {
+      setDetalle(await cambiarEstadoConvocatoria(c.id, siguiente.estado));
+      notificar(`Convocatoria ${ETIQUETA_CONVOCATORIA[siguiente.estado].toLowerCase()}.`);
+    } catch (err) {
+      manejar(err);
+    } finally {
+      setCambiando(false);
+    }
+  }
+
   return (
-    <section aria-labelledby="titulo-detalle-convocatoria" className="seccion">
-      <div className="seccion__encabezado seccion__encabezado--acciones">
-        <h1 id="titulo-detalle-convocatoria">{c ? c.titulo : 'Convocatoria'}</h1>
-        <button type="button" className="boton boton--secundario" onClick={onVolver}>
-          Volver a la lista
-        </button>
-      </div>
+    <div className="seccion">
+      {confirmacion}
+      <EncabezadoPagina
+        titulo={c ? c.titulo : 'Convocatoria'}
+        migas={migas}
+        sobretitulo={c && <EstadoConvocatoriaEtiqueta estado={c.estado} />}
+        acciones={
+          c && (
+            <>
+              {puedeAnotar && (
+                <button
+                  type="button"
+                  className="boton boton--primario"
+                  onClick={() => setRegistrando(true)}
+                >
+                  {registra ? 'Registrar postulación' : 'Registrar recepción'}
+                </button>
+              )}
+              {siguiente && (
+                <button
+                  type="button"
+                  className={`boton ${puedeAnotar ? 'boton--secundario' : 'boton--primario'}`}
+                  disabled={cambiando}
+                  onClick={() => void avanzar()}
+                >
+                  {siguiente.accion}
+                </button>
+              )}
+            </>
+          )
+        }
+      />
       <MensajeError error={error} />
       {!detalle && !error && <p className="nota">Cargando…</p>}
       {detalle && c && (
         <>
           <p className="mensaje mensaje--info">{detalle.aviso}</p>
-          <div className="tarjeta">
-            <dl className="datos">
-              <div className="datos__fila">
-                <dt>Fechas</dt>
-                <dd>
-                  {fecha(c.fechaInicio)} – {fecha(c.fechaCierre)}
-                </dd>
-              </div>
-              <div className="datos__fila">
-                <dt>Registrada por</dt>
-                <dd>
-                  {c.registradoPor.nombreCompleto} · {fechaHora(c.registradoEn)}
-                </dd>
-              </div>
-            </dl>
-            <h2>Criterios publicados</h2>
-            <p className="texto-largo">{detalle.criterios}</p>
+          {!recibe(c.estado) && (registra || puedeRecibir) && (
+            <p className="mensaje mensaje--aviso">
+              {c.estado === 'BORRADOR'
+                ? 'La convocatoria está en borrador: recibirá postulaciones cuando Dirección la abra.'
+                : 'La convocatoria está finalizada: ya no recibe postulaciones.'}
+            </p>
+          )}
+          <div className="detalle__rejilla">
+            <div className="detalle__principal">
+              {puedeRegistrar && (
+                <TablaDatos
+                  titulo="Postulaciones"
+                  total={resultado?.total}
+                  filas={resultado?.elementos}
+                  error={Boolean(error)}
+                  clave={(p) => p.id}
+                  vacio={
+                    <EstadoVacio titulo="Sin postulaciones" icono="docente">
+                      No hay postulaciones registradas.
+                    </EstadoVacio>
+                  }
+                  columnas={[
+                    {
+                      titulo: 'Postulante',
+                      celda: (p) =>
+                        puedeGestionarCv ? (
+                          <Link to={ruta(`/${id}/postulaciones/${p.id}`)}>
+                            {p.nombrePostulante}
+                          </Link>
+                        ) : (
+                          p.nombrePostulante
+                        ),
+                    },
+                    { titulo: 'Recibida', celda: (p) => fecha(p.fechaRecepcion) },
+                    {
+                      titulo: 'Estado',
+                      celda: (p) => <EstadoPostulacionEtiqueta estado={p.estado} />,
+                    },
+                    {
+                      titulo: 'CV',
+                      celda: (p) => (p.curriculums === 0 ? 'Sin CV' : `${p.curriculums}`),
+                      clase: 'tabla__numero',
+                    },
+                  ]}
+                  pie={<Paginacion resultado={resultado} onCambiar={setPagina} />}
+                />
+              )}
+              <section className="tarjeta" aria-labelledby="titulo-criterios">
+                <h2 id="titulo-criterios">Criterios publicados</h2>
+                <p className="texto-largo">{detalle.criterios}</p>
+              </section>
+            </div>
+            <aside className="detalle__lateral" aria-label="Datos de la convocatoria">
+              <section className="tarjeta" aria-labelledby="titulo-datos-convocatoria">
+                <h2 id="titulo-datos-convocatoria">Datos</h2>
+                <Datos
+                  filas={[
+                    ['Fechas', `${fecha(c.fechaInicio)} – ${fecha(c.fechaCierre)}`],
+                    ['Estado', ETIQUETA_CONVOCATORIA[c.estado]],
+                    [
+                      'Registrada por',
+                      `${c.registradoPor.nombreCompleto} · ${fechaHora(c.registradoEn)}`,
+                    ],
+                  ]}
+                />
+              </section>
+              <section className="tarjeta" aria-labelledby="titulo-historial-convocatoria">
+                <h2 id="titulo-historial-convocatoria">Historial</h2>
+                {detalle.historial.length === 0 && (
+                  <p className="nota">
+                    Registrada antes de los estados (2026-12-11): se considera abierta.
+                  </p>
+                )}
+                <LineaDeTiempo
+                  hitos={detalle.historial.map((h, i) => ({
+                    id: i,
+                    titulo: ETIQUETA_CONVOCATORIA[h.estado],
+                    meta: `${h.registradoPor.nombreCompleto} · ${fechaHora(h.registradoEn)}`,
+                  }))}
+                />
+              </section>
+            </aside>
           </div>
-
-          {puedeRegistrar && (
+          {registrando && (
             <FormularioPostulacion
-              convocatoriaId={id}
-              onRegistrada={() => {
+              convocatoria={c}
+              recepcion={!registra}
+              onCerrar={() => setRegistrando(false)}
+              onRegistrada={(texto) => {
+                setRegistrando(false);
                 setPagina(0);
                 setRecarga((n) => n + 1);
+                notificar(texto);
               }}
               onSesionTerminada={onSesionTerminada}
             />
           )}
-
-          <div className="tarjeta tarjeta--tabla">
-            <section
-              className="tabla-desplazable"
-              aria-labelledby="titulo-lista-postulaciones"
-              tabIndex={0}
-            >
-              <table>
-                <caption id="titulo-lista-postulaciones">
-                  Postulaciones{resultado ? ` (${resultado.total})` : ''}
-                </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Postulante</th>
-                    <th scope="col">Recibida</th>
-                    <th scope="col">CV</th>
-                    <th scope="col">
-                      <span className="solo-lector">Abrir</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(postulaciones === undefined || postulaciones.length === 0) && !error && (
-                    <tr>
-                      <td colSpan={4} className="tabla__vacia">
-                        {postulaciones === undefined
-                          ? 'Cargando…'
-                          : 'No hay postulaciones registradas.'}
-                      </td>
-                    </tr>
-                  )}
-                  {postulaciones?.map((p) => (
-                    <tr key={p.id}>
-                      <td>{p.nombrePostulante}</td>
-                      <td>
-                        {fecha(p.fechaRecepcion)}
-                        {p.recibidaFueraDeFechas && (
-                          <span className="celda-secundaria">
-                            Fuera de las fechas de la convocatoria
-                          </span>
-                        )}
-                      </td>
-                      <td>{p.curriculums === 0 ? 'Sin CV' : `${p.curriculums} cargado(s)`}</td>
-                      <td className="tabla__acciones">
-                        {puedeAbrir && (
-                          <button
-                            type="button"
-                            className="boton boton--secundario boton--pequeno"
-                            onClick={() => onAbrir(p.id)}
-                          >
-                            Ver <span className="solo-lector">{p.nombrePostulante}</span>
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </section>
-            <Paginacion resultado={resultado} onCambiar={setPagina} />
-          </div>
         </>
       )}
-    </section>
+    </div>
   );
 }
 
+const VACIA = {
+  nombrePostulante: '',
+  ci: '',
+  correo: '',
+  telefono: '',
+  tieneDiplomado: '',
+  tieneMaestria: '',
+  areaInteres: '',
+  fechaRecepcion: '',
+  observacion: '',
+};
+
+/**
+ * Registro de una postulación con sus datos mínimos y el CV en PDF. Para Secretaría
+ * (`recepcion`) es la recepción física: la respuesta no devuelve datos personales.
+ */
 function FormularioPostulacion({
-  convocatoriaId,
+  convocatoria,
+  recepcion,
+  onCerrar,
   onRegistrada,
   onSesionTerminada,
 }: Readonly<{
-  convocatoriaId: number;
-  onRegistrada: (p: DetallePostulacion) => void;
+  convocatoria: ResumenConvocatoria;
+  recepcion: boolean;
+  onCerrar: () => void;
+  onRegistrada: (aviso: string) => void;
   onSesionTerminada: (error: ErrorApi) => void;
 }>) {
-  const [nombre, setNombre] = useState('');
-  const [recepcion, setRecepcion] = useState('');
-  const [observacion, setObservacion] = useState('');
+  const [datos, setDatos] = useState(VACIA);
   const [curriculum, setCurriculum] = useState<File>();
-  const [entrada, setEntrada] = useState(0);
   const [configuracion, setConfiguracion] = useState<ConfiguracionCurriculum>();
   const [enviando, setEnviando] = useState(false);
-  const [registrada, setRegistrada] = useState<string>();
   const { error, setError, manejar } = useManejoErrores(onSesionTerminada);
+  const poner = (campo: keyof typeof VACIA) => (valor: string) =>
+    setDatos((d) => ({ ...d, [campo]: valor }));
 
   useEffect(() => {
     let vigente = true;
     obtenerConfiguracionCurriculum()
-      .then((c) => {
-        if (vigente) setConfiguracion(c);
-      })
-      .catch((e: unknown) => {
-        if (vigente) manejar(e);
-      });
+      .then((c) => vigente && setConfiguracion(c))
+      .catch((e: unknown) => vigente && manejar(e));
     return () => {
       vigente = false;
     };
   }, [manejar]);
 
-  async function enviar(e: FormEvent) {
-    e.preventDefault();
+  const fuera =
+    datos.fechaRecepcion !== '' &&
+    (datos.fechaRecepcion < convocatoria.fechaInicio ||
+      datos.fechaRecepcion > convocatoria.fechaCierre);
+  const deshabilitada = configuracion !== undefined && !configuracion.cargaHabilitada;
+
+  async function enviar() {
     if (!curriculum) return;
     setEnviando(true);
     setError(undefined);
-    setRegistrada(undefined);
+    const nueva: NuevaPostulacion = {
+      nombrePostulante: datos.nombrePostulante.trim(),
+      ci: datos.ci.trim(),
+      correo: datos.correo.trim(),
+      telefono: datos.telefono.trim(),
+      tieneDiplomado: datos.tieneDiplomado === 'SI',
+      tieneMaestria: datos.tieneMaestria === 'SI',
+      areaInteres: datos.areaInteres.trim(),
+      fechaRecepcion: datos.fechaRecepcion,
+      observacion: datos.observacion.trim() || null,
+    };
     try {
-      const p = await registrarPostulacion(
-        convocatoriaId,
-        {
-          nombrePostulante: nombre.trim(),
-          fechaRecepcion: recepcion,
-          observacion: observacion.trim() || null,
-        },
-        curriculum,
-      );
-      setNombre('');
-      setRecepcion('');
-      setObservacion('');
-      setCurriculum(undefined);
-      setEntrada((n) => n + 1);
-      setRegistrada(p.postulacion.nombrePostulante);
-      onRegistrada(p);
+      if (recepcion) {
+        const r = await registrarRecepcion(convocatoria.id, nueva, curriculum);
+        onRegistrada(`Recepción n.º ${r.id} registrada (${ETIQUETA_POSTULACION[r.estado]}).`);
+      } else {
+        const p = await registrarPostulacion(convocatoria.id, nueva, curriculum);
+        onRegistrada(
+          `Postulación de ${p.postulacion.nombrePostulante} registrada (${ETIQUETA_POSTULACION[p.postulacion.estado]}).`,
+        );
+      }
     } catch (err) {
       manejar(err);
-    } finally {
       setEnviando(false);
     }
   }
 
-  const deshabilitada = configuracion !== undefined && !configuracion.cargaHabilitada;
+  const titulo = recepcion ? 'Registrar recepción' : 'Registrar postulación';
   return (
-    <form className="tarjeta formulario" onSubmit={enviar} aria-labelledby="titulo-postulacion">
-      <h2 id="titulo-postulacion">Registrar postulación recibida</h2>
-      <p className="nota">
-        Registre el nombre, la fecha en que llegó la postulación y adjunte su CV en PDF tal como se
-        recibió.
-      </p>
+    <CajonFormulario
+      titulo={titulo}
+      subtitulo={
+        recepcion
+          ? 'Postulación entregada en físico. Después de registrarla solo Dirección ve sus datos y el CV.'
+          : 'Datos mínimos de la postulación y su CV en PDF tal como se recibió.'
+      }
+      sucio={Object.values(datos).some((v) => v !== '') || curriculum !== undefined}
+      ocupado={enviando}
+      habilitado={!deshabilitada && curriculum !== undefined}
+      error={error}
+      textoEnviar={titulo}
+      onEnviar={() => void enviar()}
+      onCerrar={onCerrar}
+    >
       {deshabilitada && (
         <p className="mensaje mensaje--aviso">
           La carga de documentos está deshabilitada hasta aprobar la retención y los respaldos; sin
           el CV no se puede registrar la postulación.
         </p>
       )}
-      <div className="campo">
-        <label htmlFor="postulacion-nombre">Nombre del postulante</label>
+      <Campo id="postulacion-nombre" etiqueta="Nombre completo">
         <input
           id="postulacion-nombre"
           required
           maxLength={200}
-          value={nombre}
-          onChange={(e) => setNombre(e.target.value)}
+          value={datos.nombrePostulante}
+          onChange={(e) => poner('nombrePostulante')(e.target.value)}
         />
-      </div>
-      <div className="campo">
-        <label htmlFor="postulacion-recepcion">Fecha de recepción</label>
+      </Campo>
+      <Campo id="postulacion-ci" etiqueta="CI">
+        <input
+          id="postulacion-ci"
+          required
+          maxLength={20}
+          value={datos.ci}
+          onChange={(e) => poner('ci')(e.target.value)}
+        />
+      </Campo>
+      <Campo id="postulacion-correo" etiqueta="Correo">
+        <input
+          id="postulacion-correo"
+          type="email"
+          required
+          maxLength={200}
+          value={datos.correo}
+          onChange={(e) => poner('correo')(e.target.value)}
+        />
+      </Campo>
+      <Campo id="postulacion-telefono" etiqueta="Teléfono">
+        <input
+          id="postulacion-telefono"
+          type="tel"
+          required
+          maxLength={30}
+          value={datos.telefono}
+          onChange={(e) => poner('telefono')(e.target.value)}
+        />
+      </Campo>
+      <Campo id="postulacion-diplomado" etiqueta="¿Tiene diplomado?">
+        <select
+          id="postulacion-diplomado"
+          required
+          value={datos.tieneDiplomado}
+          onChange={(e) => poner('tieneDiplomado')(e.target.value)}
+        >
+          <option value="">Elija…</option>
+          <option value="SI">Sí</option>
+          <option value="NO">No</option>
+        </select>
+      </Campo>
+      <Campo id="postulacion-maestria" etiqueta="¿Tiene maestría?">
+        <select
+          id="postulacion-maestria"
+          required
+          value={datos.tieneMaestria}
+          onChange={(e) => poner('tieneMaestria')(e.target.value)}
+        >
+          <option value="">Elija…</option>
+          <option value="SI">Sí</option>
+          <option value="NO">No</option>
+        </select>
+      </Campo>
+      <Campo id="postulacion-area" etiqueta="Área de interés o materias" completo>
+        <textarea
+          id="postulacion-area"
+          required
+          rows={2}
+          maxLength={500}
+          value={datos.areaInteres}
+          onChange={(e) => poner('areaInteres')(e.target.value)}
+        />
+      </Campo>
+      <Campo
+        id="postulacion-recepcion"
+        etiqueta="Fecha de recepción"
+        ayuda={
+          fuera
+            ? 'Está fuera de las fechas de la convocatoria: quedará fuera de plazo y no pasará a evaluación.'
+            : `Convocatoria: ${fecha(convocatoria.fechaInicio)} – ${fecha(convocatoria.fechaCierre)}.`
+        }
+      >
         <input
           id="postulacion-recepcion"
           type="date"
           required
-          value={recepcion}
-          onChange={(e) => setRecepcion(e.target.value)}
+          value={datos.fechaRecepcion}
+          onChange={(e) => poner('fechaRecepcion')(e.target.value)}
         />
-      </div>
-      <div className="campo">
-        <label htmlFor="postulacion-cv">Currículum (PDF)</label>
+      </Campo>
+      <Campo
+        id="postulacion-cv"
+        etiqueta="Currículum (PDF)"
+        ayuda={configuracion && `Solo PDF; máximo ${tamano(configuracion.tamanoMaximoBytes)}.`}
+      >
         <input
-          key={entrada}
           id="postulacion-cv"
           type="file"
           accept=".pdf,application/pdf"
           disabled={deshabilitada}
           onChange={(e) => setCurriculum(e.target.files?.[0])}
         />
-        {configuracion && (
-          <span className="campo__ayuda">
-            Solo PDF; máximo {tamano(configuracion.tamanoMaximoBytes)}.
-          </span>
-        )}
-      </div>
-      <div className="campo">
-        <label htmlFor="postulacion-observacion">Observación (opcional)</label>
+      </Campo>
+      <Campo id="postulacion-observacion" etiqueta="Observación" opcional completo>
         <textarea
           id="postulacion-observacion"
           rows={2}
           maxLength={1000}
-          value={observacion}
-          onChange={(e) => setObservacion(e.target.value)}
+          value={datos.observacion}
+          onChange={(e) => poner('observacion')(e.target.value)}
         />
-      </div>
-      <MensajeError error={error} />
-      {registrada && (
-        <p className="mensaje mensaje--exito" role="status">
-          Postulación de {registrada} registrada con su CV.
-        </p>
-      )}
-      <div className="formulario__acciones">
-        <button
-          type="submit"
-          className="boton boton--primario"
-          disabled={enviando || deshabilitada || !curriculum}
-        >
-          {enviando ? 'Registrando…' : 'Registrar postulación'}
-        </button>
-      </div>
-    </form>
+      </Campo>
+    </CajonFormulario>
   );
+}
+
+function siNo(valor: boolean | null): string | null {
+  return valor === null ? null : valor ? 'Sí' : 'No';
 }
 
 function DetallePostulacionVista({
   id,
-  onVolver,
+  convocatoriaId,
   onSesionTerminada,
 }: Readonly<{
   id: number;
-  onVolver: () => void;
+  convocatoriaId: number;
   onSesionTerminada: (error: ErrorApi) => void;
 }>) {
+  const { ruta } = useNavegacionModulo();
+  const notificar = useNotificar();
   const [detalle, setDetalle] = useState<DetallePostulacion>();
+  const [accion, setAccion] = useState<'evaluar' | 'reemplazar'>();
   const { error, manejar } = useManejoErrores(onSesionTerminada);
 
   useEffect(() => {
     let vigente = true;
     obtenerPostulacion(id)
-      .then((d) => {
-        if (vigente) setDetalle(d);
-      })
-      .catch((e: unknown) => {
-        if (vigente) manejar(e);
-      });
+      .then((d) => vigente && setDetalle(d))
+      .catch((e: unknown) => vigente && manejar(e));
     return () => {
       vigente = false;
     };
   }, [id, manejar]);
 
   const p = detalle?.postulacion;
+  const migas: Miga[] = [
+    { etiqueta: 'Postulantes docentes', ruta: ruta() },
+    { etiqueta: detalle?.convocatoriaTitulo ?? 'Convocatoria', ruta: ruta(`/${convocatoriaId}`) },
+  ];
+  const evaluable =
+    detalle?.convocatoriaEstado === 'CERRADA' && p && SIGUIENTES_POSTULACION[p.estado].length > 0;
+  const reemplazable = detalle?.convocatoriaEstado === 'ABIERTA';
+  const datos = detalle?.datos;
+
   return (
-    <section aria-labelledby="titulo-detalle-postulacion" className="seccion">
-      <div className="seccion__encabezado seccion__encabezado--acciones">
-        <h1 id="titulo-detalle-postulacion">{p ? p.nombrePostulante : 'Postulación'}</h1>
-        <div className="barra__acciones">
-          {p && (
-            <Link
-              className="boton boton--primario"
-              to={`/docentes/nuevo?${new URLSearchParams({ postulacion: String(p.id), nombre: p.nombrePostulante }).toString()}`}
-            >
-              Registrar como docente
-            </Link>
-          )}
-          <button type="button" className="boton boton--secundario" onClick={onVolver}>
-            Volver a la convocatoria
-          </button>
-        </div>
-      </div>
+    <div className="seccion">
+      <EncabezadoPagina
+        titulo={p ? p.nombrePostulante : 'Postulación'}
+        migas={migas}
+        sobretitulo={p && <EstadoPostulacionEtiqueta estado={p.estado} />}
+        acciones={
+          p && (
+            <>
+              {evaluable && (
+                <button
+                  type="button"
+                  className="boton boton--primario"
+                  onClick={() => setAccion('evaluar')}
+                >
+                  Registrar evaluación
+                </button>
+              )}
+              {reemplazable && (
+                <button
+                  type="button"
+                  className="boton boton--secundario"
+                  onClick={() => setAccion('reemplazar')}
+                >
+                  Reemplazar CV
+                </button>
+              )}
+              <Link
+                className="boton boton--secundario"
+                to={`/docentes/nuevo?${new URLSearchParams({ postulacion: String(p.id), nombre: p.nombrePostulante }).toString()}`}
+              >
+                Registrar como docente
+              </Link>
+            </>
+          )
+        }
+      />
       <MensajeError error={error} />
       {!detalle && !error && <p className="nota">Cargando…</p>}
-      {detalle && p && (
+      {detalle && p && datos && (
         <>
           <p className="mensaje mensaje--info">{detalle.aviso}</p>
-          <div className="tarjeta">
-            <dl className="datos">
-              <div className="datos__fila">
-                <dt>Convocatoria</dt>
-                <dd>{detalle.convocatoriaTitulo}</dd>
-              </div>
-              <div className="datos__fila">
-                <dt>Recibida</dt>
-                <dd>
-                  {fecha(p.fechaRecepcion)}
-                  {p.recibidaFueraDeFechas && ' (fuera de las fechas de la convocatoria)'}
-                </dd>
-              </div>
-              <div className="datos__fila">
-                <dt>Observación</dt>
-                <dd>{detalle.observacion ?? '—'}</dd>
-              </div>
-              <div className="datos__fila">
-                <dt>Registrada por</dt>
-                <dd>
-                  {p.registradoPor.nombreCompleto} · {fechaHora(p.registradoEn)}
-                </dd>
-              </div>
-            </dl>
-          </div>
-
-          <div className="tarjeta tarjeta--tabla">
-            <section
-              className="tabla-desplazable"
-              aria-labelledby="titulo-curriculums"
-              tabIndex={0}
-            >
-              <table>
-                <caption id="titulo-curriculums">
-                  CV cargados ({detalle.curriculums.length})
-                </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Archivo</th>
-                    <th scope="col">Tamaño</th>
-                    <th scope="col">Cargado</th>
-                    <th scope="col">
-                      <span className="solo-lector">Descargar</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {detalle.curriculums.length === 0 && (
-                    <tr>
-                      <td colSpan={4} className="tabla__vacia">
-                        Todavía no se cargó ningún CV.
-                      </td>
-                    </tr>
-                  )}
-                  {detalle.curriculums.map((cv) => (
-                    <tr key={cv.id}>
-                      <td>{cv.nombre}</td>
-                      <td>{tamano(cv.tamanoBytes)}</td>
-                      <td>
+          {p.estado === 'FUERA_DE_PLAZO' && (
+            <p className="mensaje mensaje--aviso">
+              Recibida fuera de las fechas de la convocatoria: se conserva, pero no pasa a
+              evaluación.
+            </p>
+          )}
+          {(p.estado === 'RECIBIDA' || p.estado === 'EN_EVALUACION') &&
+            detalle.convocatoriaEstado === 'ABIERTA' && (
+              <p className="nota">La evaluación se registra cuando la convocatoria esté cerrada.</p>
+            )}
+          <div className="detalle__rejilla">
+            <div className="detalle__principal">
+              <TablaDatos
+                titulo="CV cargados"
+                total={detalle.curriculums.length}
+                filas={detalle.curriculums}
+                clave={(cv) => cv.id}
+                vacio="Todavía no se cargó ningún CV."
+                columnas={[
+                  {
+                    titulo: 'Archivo',
+                    celda: (cv) => (
+                      <>
+                        <span className="celda-principal">{cv.nombre}</span>
+                        {cv.id === detalle.curriculums.at(-1)?.id && (
+                          <Etiqueta tono="exito">Vigente</Etiqueta>
+                        )}
+                      </>
+                    ),
+                  },
+                  { titulo: 'Tamaño', celda: (cv) => tamano(cv.tamanoBytes) },
+                  {
+                    titulo: 'Cargado',
+                    celda: (cv) => (
+                      <>
                         <span className="celda-principal">{cv.registradoPor.nombreCompleto}</span>
                         <span className="celda-secundaria">{fechaHora(cv.registradoEn)}</span>
-                      </td>
-                      <td className="tabla__acciones">
-                        <a className="enlace" href={rutaCurriculum(id, cv.id)} download>
-                          Descargar <span className="solo-lector">{cv.nombre}</span>
-                        </a>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </section>
+                      </>
+                    ),
+                  },
+                  {
+                    titulo: <span className="solo-lector">Descargar</span>,
+                    clase: 'tabla__acciones',
+                    celda: (cv) => (
+                      <a className="enlace" href={rutaCurriculum(id, cv.id)} download>
+                        Descargar <span className="solo-lector">{cv.nombre}</span>
+                      </a>
+                    ),
+                  },
+                ]}
+              />
+              <section className="tarjeta" aria-labelledby="titulo-historial-postulacion">
+                <h2 id="titulo-historial-postulacion">Historial</h2>
+                {detalle.historial.length === 0 && (
+                  <p className="nota">
+                    Registrada antes de los estados (2026-12-11): su estado se deduce de la fecha de
+                    recepción.
+                  </p>
+                )}
+                <LineaDeTiempo
+                  hitos={detalle.historial.map((h, i) => ({
+                    id: i,
+                    titulo: ETIQUETA_POSTULACION[h.estado],
+                    meta: `${h.registradoPor.nombreCompleto} · ${fechaHora(h.registradoEn)}`,
+                    children: h.resultado && <p className="texto-largo">{h.resultado}</p>,
+                  }))}
+                />
+              </section>
+            </div>
+            <aside className="detalle__lateral" aria-label="Datos del postulante">
+              <section className="tarjeta" aria-labelledby="titulo-datos-postulante">
+                <h2 id="titulo-datos-postulante">Datos</h2>
+                <Datos
+                  filas={[
+                    ['CI', datos.ci],
+                    ['Correo', datos.correo],
+                    ['Teléfono', datos.telefono],
+                    ['Diplomado', siNo(datos.tieneDiplomado)],
+                    ['Maestría', siNo(datos.tieneMaestria)],
+                    ['Área de interés', datos.areaInteres],
+                    ['Recibida', fecha(p.fechaRecepcion)],
+                    ['Observación', detalle.observacion],
+                    [
+                      'Registrada por',
+                      `${p.registradoPor.nombreCompleto} · ${fechaHora(p.registradoEn)}`,
+                    ],
+                  ]}
+                />
+              </section>
+            </aside>
           </div>
+          {accion === 'evaluar' && (
+            <FormularioEvaluacion
+              detalle={detalle}
+              onCerrar={() => setAccion(undefined)}
+              onRegistrada={(d) => {
+                setDetalle(d);
+                setAccion(undefined);
+                notificar(`Postulación: ${ETIQUETA_POSTULACION[d.postulacion.estado]}.`);
+              }}
+              onSesionTerminada={onSesionTerminada}
+            />
+          )}
+          {accion === 'reemplazar' && (
+            <FormularioReemplazo
+              postulacionId={p.id}
+              onCerrar={() => setAccion(undefined)}
+              onRegistrado={(d) => {
+                setDetalle(d);
+                setAccion(undefined);
+                notificar('CV reemplazado; el anterior queda en el historial.');
+              }}
+              onSesionTerminada={onSesionTerminada}
+            />
+          )}
         </>
       )}
-    </section>
+    </div>
+  );
+}
+
+function FormularioEvaluacion({
+  detalle,
+  onCerrar,
+  onRegistrada,
+  onSesionTerminada,
+}: Readonly<{
+  detalle: DetallePostulacion;
+  onCerrar: () => void;
+  onRegistrada: (d: DetallePostulacion) => void;
+  onSesionTerminada: (error: ErrorApi) => void;
+}>) {
+  const opciones = SIGUIENTES_POSTULACION[detalle.postulacion.estado];
+  const [estado, setEstado] = useState<EstadoPostulacion | ''>(
+    opciones.length === 1 ? (opciones[0] ?? '') : '',
+  );
+  const [resultado, setResultado] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const { error, setError, manejar } = useManejoErrores(onSesionTerminada);
+  const exigeResultado = estado === 'SELECCIONADA' || estado === 'NO_SELECCIONADA';
+
+  async function enviar() {
+    if (estado === '') return;
+    setEnviando(true);
+    setError(undefined);
+    try {
+      onRegistrada(
+        await cambiarEstadoPostulacion(detalle.postulacion.id, estado, resultado.trim() || null),
+      );
+    } catch (err) {
+      manejar(err);
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <CajonFormulario
+      titulo="Registrar evaluación"
+      subtitulo="El cambio se agrega al historial. El sistema no puntúa ni selecciona: registre la decisión de Dirección."
+      sucio={resultado !== ''}
+      ocupado={enviando}
+      error={error}
+      textoEnviar="Registrar evaluación"
+      onEnviar={() => void enviar()}
+      onCerrar={onCerrar}
+    >
+      <Campo id="evaluacion-estado" etiqueta="Nuevo estado">
+        <select
+          id="evaluacion-estado"
+          required
+          value={estado}
+          onChange={(e) => setEstado(e.target.value as EstadoPostulacion)}
+        >
+          {opciones.length > 1 && <option value="">Elija…</option>}
+          {opciones.map((o) => (
+            <option key={o} value={o}>
+              {ETIQUETA_POSTULACION[o]}
+            </option>
+          ))}
+        </select>
+      </Campo>
+      <Campo
+        id="evaluacion-resultado"
+        etiqueta="Resultado comunicado"
+        opcional={!exigeResultado}
+        ayuda={exigeResultado ? 'Qué se comunicó al postulante y por qué medio.' : undefined}
+        completo
+      >
+        <textarea
+          id="evaluacion-resultado"
+          rows={3}
+          maxLength={1000}
+          required={exigeResultado}
+          value={resultado}
+          onChange={(e) => setResultado(e.target.value)}
+        />
+      </Campo>
+    </CajonFormulario>
+  );
+}
+
+function FormularioReemplazo({
+  postulacionId,
+  onCerrar,
+  onRegistrado,
+  onSesionTerminada,
+}: Readonly<{
+  postulacionId: number;
+  onCerrar: () => void;
+  onRegistrado: (d: DetallePostulacion) => void;
+  onSesionTerminada: (error: ErrorApi) => void;
+}>) {
+  const [curriculum, setCurriculum] = useState<File>();
+  const [enviando, setEnviando] = useState(false);
+  const { error, setError, manejar } = useManejoErrores(onSesionTerminada);
+
+  async function enviar() {
+    if (!curriculum) return;
+    setEnviando(true);
+    setError(undefined);
+    try {
+      onRegistrado(await reemplazarCurriculum(postulacionId, curriculum));
+    } catch (err) {
+      manejar(err);
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <CajonFormulario
+      titulo="Reemplazar CV"
+      subtitulo="El nuevo CV pasa a ser el vigente; el anterior se conserva en el historial. Solo mientras la convocatoria está abierta."
+      sucio={curriculum !== undefined}
+      ocupado={enviando}
+      habilitado={curriculum !== undefined}
+      error={error}
+      textoEnviar="Reemplazar CV"
+      onEnviar={() => void enviar()}
+      onCerrar={onCerrar}
+    >
+      <Campo id="reemplazo-cv" etiqueta="Nuevo currículum (PDF)">
+        <input
+          id="reemplazo-cv"
+          type="file"
+          accept=".pdf,application/pdf"
+          onChange={(e) => setCurriculum(e.target.files?.[0])}
+        />
+      </Campo>
+    </CajonFormulario>
   );
 }

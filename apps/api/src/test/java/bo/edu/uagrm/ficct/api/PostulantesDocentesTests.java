@@ -45,6 +45,12 @@ class PostulantesDocentesTests extends PruebaIntegracionApi {
   static Map<String, Object> postulacion(String nombre, String recepcion) {
     Map<String, Object> p = new HashMap<>();
     p.put("nombrePostulante", nombre);
+    p.put("ci", "0000000 FIC");
+    p.put("correo", "postulante.ficticio@example.org");
+    p.put("telefono", "70000000");
+    p.put("tieneDiplomado", true);
+    p.put("tieneMaestria", false);
+    p.put("areaInteres", "Bases de datos (área ficticia)");
     p.put("fechaRecepcion", recepcion);
     p.put("observacion", "Recibida por correo oficial (dato ficticio)");
     return p;
@@ -90,11 +96,27 @@ class PostulantesDocentesTests extends PruebaIntegracionApi {
   }
 
   long crearConvocatoria(MockHttpSession director) throws Exception {
-    return leer(enviar(director, "/api/convocatorias-docentes", convocatoria(nombreUnico("Conv")))
-            .andExpect(status().isCreated()))
-        .path("convocatoria")
-        .path("id")
-        .asLong();
+    long id =
+        leer(enviar(director, "/api/convocatorias-docentes", convocatoria(nombreUnico("Conv")))
+                .andExpect(status().isCreated()))
+            .path("convocatoria")
+            .path("id")
+            .asLong();
+    abrir(director, id);
+    return id;
+  }
+
+  /** Las convocatorias nacen en borrador; solo reciben postulaciones una vez abiertas. */
+  void abrir(MockHttpSession director, long convocatoriaId) throws Exception {
+    cambiarConvocatoria(director, convocatoriaId, "ABIERTA").andExpect(status().isCreated());
+  }
+
+  ResultActions cambiarConvocatoria(MockHttpSession sesion, long convocatoriaId, String estado)
+      throws Exception {
+    return enviar(
+        sesion,
+        "/api/convocatorias-docentes/" + convocatoriaId + "/estado",
+        Map.of("estado", estado));
   }
 
   JsonNode crearPostulacion(MockHttpSession director, long convocatoriaId, String nombre)
@@ -142,6 +164,8 @@ class PostulantesDocentesTests extends PruebaIntegracionApi {
                 .andExpect(jsonPath("$.fuente").doesNotExist())
                 .andExpect(jsonPath("$.aviso").isNotEmpty()));
     long convocatoriaId = creada.path("convocatoria").path("id").asLong();
+    assertThat(creada.path("convocatoria").path("estado").asText()).isEqualTo("BORRADOR");
+    abrir(director, convocatoriaId);
 
     String nombre = nombreUnico("Postulante Ficticio");
     byte[] pdf = ArchivosDePrueba.pdf();
@@ -174,7 +198,8 @@ class PostulantesDocentesTests extends PruebaIntegracionApi {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.total").value(1))
         .andExpect(jsonPath("$.elementos[0].nombrePostulante").value(nombre))
-        .andExpect(jsonPath("$.elementos[0].recibidaFueraDeFechas").value(false));
+        .andExpect(jsonPath("$.elementos[0].recibidaFueraDeFechas").value(false))
+        .andExpect(jsonPath("$.elementos[0].estado").value("RECIBIDA"));
 
     assertThat(
             auditoriaDeEntidad(
@@ -204,17 +229,28 @@ class PostulantesDocentesTests extends PruebaIntegracionApi {
 
     for (Perfil perfil : List.of(Perfil.COORDINACION, Perfil.SECRETARIA)) {
       MockHttpSession sesion = sesionDe(perfil);
-      for (String url :
-          List.of(
-              "/api/convocatorias-docentes",
-              "/api/convocatorias-docentes/" + convocatoriaId,
-              "/api/convocatorias-docentes/" + convocatoriaId + "/postulaciones",
-              "/api/postulaciones-docentes/" + postulacionId,
-              "/api/postulaciones-docentes/configuracion-cv",
-              "/api/postulaciones-docentes/" + postulacionId + "/curriculums/" + cvId)) {
+      List<String> urls =
+          new java.util.ArrayList<>(
+              List.of(
+                  "/api/convocatorias-docentes/" + convocatoriaId + "/postulaciones",
+                  "/api/postulaciones-docentes/" + postulacionId,
+                  "/api/postulaciones-docentes/" + postulacionId + "/curriculums/" + cvId));
+      if (perfil == Perfil.COORDINACION) {
+        // Secretaría ve las convocatorias para registrar recepciones físicas (DEC Inc. 5).
+        urls.add("/api/convocatorias-docentes");
+        urls.add("/api/convocatorias-docentes/" + convocatoriaId);
+        urls.add("/api/postulaciones-docentes/configuracion-cv");
+      }
+      for (String url : urls) {
         mvc.perform(get(url).session(sesion))
             .andExpect(status().isForbidden())
             .andExpect(jsonPath("$.codigo").value("ACCESO_DENEGADO"));
+      }
+      for (String url :
+          List.of(
+              "/api/convocatorias-docentes/" + convocatoriaId + "/estado",
+              "/api/postulaciones-docentes/" + postulacionId + "/estado")) {
+        enviar(sesion, url, Map.of("estado", "CERRADA")).andExpect(status().isForbidden());
       }
       enviar(sesion, "/api/convocatorias-docentes", convocatoria("Intento"))
           .andExpect(status().isForbidden());
@@ -321,7 +357,8 @@ class PostulantesDocentesTests extends PruebaIntegracionApi {
             "cv.pdf",
             ArchivosDePrueba.pdf())
         .andExpect(status().isCreated())
-        .andExpect(jsonPath("$.postulacion.recibidaFueraDeFechas").value(true));
+        .andExpect(jsonPath("$.postulacion.recibidaFueraDeFechas").value(true))
+        .andExpect(jsonPath("$.postulacion.estado").value("FUERA_DE_PLAZO"));
     postular(
             director,
             999999999L,

@@ -9,10 +9,12 @@ import ModuloCorrespondencia from './correspondencia/ModuloCorrespondencia.tsx';
 import ModuloDocentes from './docentes/ModuloDocentes.tsx';
 import Inicio from './Inicio.tsx';
 import ModuloMalla from './malla/ModuloMalla.tsx';
+import ModuloMemoria from './memoria/ModuloMemoria.tsx';
 import ModuloMesas from './mesas/ModuloMesas.tsx';
 import RutaModulo from './RutaModulo.tsx';
 import { Notificaciones } from './Notificaciones.tsx';
 import ModuloOferta from './oferta/ModuloOferta.tsx';
+import ModuloPoa from './poa/ModuloPoa.tsx';
 import ModuloPostulantes from './postulantes/ModuloPostulantes.tsx';
 import ModuloSolicitudes from './solicitudes/ModuloSolicitudes.tsx';
 
@@ -185,11 +187,41 @@ export default function Panel({
         {
           ruta: '/postulantes',
           etiqueta: 'Postulantes',
-          visible: puede('CONSULTAR_POSTULANTES'),
+          visible: puede('CONSULTAR_POSTULANTES') || puede('RECIBIR_POSTULACIONES'),
           elemento: (
             <ModuloPostulantes
               puedeRegistrar={puede('REGISTRAR_POSTULANTES')}
               puedeGestionarCv={puede('GESTIONAR_CV_POSTULANTES')}
+              puedeRecibir={puede('RECIBIR_POSTULACIONES')}
+              onSesionTerminada={terminada}
+            />
+          ),
+        },
+      ],
+    },
+    {
+      titulo: 'Gestión institucional',
+      secciones: [
+        {
+          ruta: '/poa',
+          etiqueta: 'POA',
+          visible: puede('CONSULTAR_POA'),
+          elemento: (
+            <ModuloPoa
+              puedeRegistrar={puede('REGISTRAR_POA')}
+              puedeVerMontos={puede('VER_MONTOS_POA')}
+              onSesionTerminada={terminada}
+            />
+          ),
+        },
+        {
+          ruta: '/memoria',
+          etiqueta: 'Memoria institucional',
+          visible: puede('CONSULTAR_MEMORIA'),
+          elemento: (
+            <ModuloMemoria
+              puedeRegistrar={puede('REGISTRAR_MEMORIA')}
+              puedeDarVistoBueno={puede('DAR_VISTO_BUENO_PASANTIAS')}
               onSesionTerminada={terminada}
             />
           ),

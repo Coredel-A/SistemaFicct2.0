@@ -95,6 +95,16 @@ public final class MatrizPermisos {
             Permiso.CONSULTAR_POSTULANTES,
             Permiso.REGISTRAR_POSTULANTES,
             Permiso.GESTIONAR_CV_POSTULANTES));
+    // Incremento 5 (Validación del 2026-12-11): POA con montos solo para el Director; memoria
+    // institucional para los tres, con el visto bueno de pasantías reservado al Director.
+    Set<Permiso> memoria = EnumSet.of(Permiso.CONSULTAR_MEMORIA, Permiso.REGISTRAR_MEMORIA);
+    director.addAll(
+        EnumSet.of(
+            Permiso.CONSULTAR_POA,
+            Permiso.VER_MONTOS_POA,
+            Permiso.REGISTRAR_POA,
+            Permiso.DAR_VISTO_BUENO_PASANTIAS));
+    director.addAll(memoria);
     MATRIZ.put(Perfil.DIRECTOR, Set.copyOf(director));
 
     EnumSet<Permiso> coordinacion =
@@ -103,12 +113,18 @@ public final class MatrizPermisos {
     coordinacion.addAll(solicitudes);
     coordinacion.addAll(malla);
     coordinacion.addAll(planificacion);
+    coordinacion.add(Permiso.CONSULTAR_POA);
+    coordinacion.addAll(memoria);
     MATRIZ.put(Perfil.COORDINACION, Set.copyOf(coordinacion));
 
     EnumSet<Permiso> secretaria = EnumSet.of(Permiso.CONSULTAR_SESION_PROPIA);
     secretaria.addAll(correspondencia);
     secretaria.addAll(solicitudes);
     secretaria.addAll(malla);
+    // Secretaría registra la recepción de postulaciones en físico, sin consultarlas.
+    secretaria.add(Permiso.RECIBIR_POSTULACIONES);
+    secretaria.add(Permiso.CONSULTAR_POA);
+    secretaria.addAll(memoria);
     MATRIZ.put(Perfil.SECRETARIA, Set.copyOf(secretaria));
   }
 

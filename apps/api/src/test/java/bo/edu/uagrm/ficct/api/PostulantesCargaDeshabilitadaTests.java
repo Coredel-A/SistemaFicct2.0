@@ -37,6 +37,13 @@ class PostulantesCargaDeshabilitadaTests extends PruebaIntegracionApi {
                 .getResponse()
                 .getContentAsString());
     long convocatoriaId = convocatoria.path("convocatoria").path("id").asLong();
+    mvc.perform(
+            post("/api/convocatorias-docentes/" + convocatoriaId + "/estado")
+                .session(director)
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(cuerpo(java.util.Map.of("estado", "ABIERTA"))))
+        .andExpect(status().isCreated());
 
     mvc.perform(
             PostulantesDocentesTests.peticionPostulacion(

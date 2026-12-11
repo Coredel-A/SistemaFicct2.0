@@ -180,21 +180,63 @@ public class SecurityConfiguration {
                 .hasAuthority(Permiso.REGISTRAR_COBERTURA.autoridad())
                 // Incremento 5, MOD-10: convocatorias y postulaciones docentes. Solo Dirección
                 // (DEC-F-014); el CV exige además su propio permiso. Sin PUT ni DELETE.
-                .requestMatchers(
-                    HttpMethod.GET, "/api/convocatorias-docentes", "/api/convocatorias-docentes/**")
+                // Secretaría ve solo las convocatorias (para registrar una recepción en físico),
+                // nunca las postulaciones (Validación del Incremento 5).
+                .requestMatchers(HttpMethod.GET, "/api/convocatorias-docentes/*/postulaciones")
                 .hasAuthority(Permiso.CONSULTAR_POSTULANTES.autoridad())
+                .requestMatchers(
+                    HttpMethod.GET, "/api/convocatorias-docentes", "/api/convocatorias-docentes/*")
+                .hasAnyAuthority(
+                    Permiso.CONSULTAR_POSTULANTES.autoridad(),
+                    Permiso.RECIBIR_POSTULACIONES.autoridad())
                 .requestMatchers(
                     HttpMethod.POST,
                     "/api/convocatorias-docentes",
-                    "/api/convocatorias-docentes/*/postulaciones")
+                    "/api/convocatorias-docentes/*/postulaciones",
+                    "/api/convocatorias-docentes/*/estado",
+                    "/api/postulaciones-docentes/*/estado",
+                    "/api/postulaciones-docentes/*/curriculums")
                 .hasAuthority(Permiso.REGISTRAR_POSTULANTES.autoridad())
-                .requestMatchers(
-                    HttpMethod.GET,
-                    "/api/postulaciones-docentes/configuracion-cv",
-                    "/api/postulaciones-docentes/*/curriculums/*")
+                .requestMatchers(HttpMethod.POST, "/api/convocatorias-docentes/*/recepciones")
+                .hasAuthority(Permiso.RECIBIR_POSTULACIONES.autoridad())
+                .requestMatchers(HttpMethod.GET, "/api/postulaciones-docentes/configuracion-cv")
+                .hasAnyAuthority(
+                    Permiso.GESTIONAR_CV_POSTULANTES.autoridad(),
+                    Permiso.RECIBIR_POSTULACIONES.autoridad())
+                .requestMatchers(HttpMethod.GET, "/api/postulaciones-docentes/*/curriculums/*")
                 .hasAuthority(Permiso.GESTIONAR_CV_POSTULANTES.autoridad())
                 .requestMatchers(HttpMethod.GET, "/api/postulaciones-docentes/*")
                 .hasAuthority(Permiso.CONSULTAR_POSTULANTES.autoridad())
+                // Incremento 5, MOD-11: POA. Montos y PDF solo Director (lo aplica PoaService).
+                .requestMatchers(HttpMethod.GET, "/api/poa", "/api/poa/**")
+                .hasAuthority(Permiso.CONSULTAR_POA.autoridad())
+                .requestMatchers(HttpMethod.POST, "/api/poa", "/api/poa/actividades/*/avances")
+                .hasAuthority(Permiso.REGISTRAR_POA.autoridad())
+                // Incremento 5, MOD-12: memoria institucional. Visto bueno de pasantías solo
+                // Director (lo aplica MemoriaService). Sin PUT ni DELETE.
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/titulados",
+                    "/api/titulados/**",
+                    "/api/trabajos-grado",
+                    "/api/trabajos-grado/**",
+                    "/api/pasantias",
+                    "/api/pasantias/**",
+                    "/api/eventos",
+                    "/api/eventos/**")
+                .hasAuthority(Permiso.CONSULTAR_MEMORIA.autoridad())
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/titulados",
+                    "/api/titulados/*/titulo",
+                    "/api/trabajos-grado",
+                    "/api/trabajos-grado/*/estado",
+                    "/api/pasantias",
+                    "/api/pasantias/*/estado",
+                    "/api/eventos",
+                    "/api/eventos/*/participantes",
+                    "/api/eventos/*/documentos")
+                .hasAuthority(Permiso.REGISTRAR_MEMORIA.autoridad())
                 .anyRequest()
                 .denyAll())
         .csrf(csrf -> csrf.spa())

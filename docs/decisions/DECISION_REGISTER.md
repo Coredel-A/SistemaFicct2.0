@@ -156,3 +156,68 @@ El usuario pidió que el proyecto defina los puntos que quedaban abiertos y cerr
    - Solo Ingeniería en Sistemas (código `SIS`), planes `187-3` y `187-4`.
    - Configurable: `ficct.malla.carrera-codigo`, `ficct.malla.carrera-nombre` y `ficct.malla.planes`. Vacío significa sin restricción.
    - La API rechaza otra carrera o un plan fuera de la lista, y el código de plan pasa a ser obligatorio.
+
+## Validación del Incremento 5 (2026-12-11)
+
+**Fuente:** respuestas del usuario basadas en las entrevistas con el Director y Secretaría ([análisis](../Analisis_Entrevistas_Autoridades_Sistemas.md)). Prevalecen sobre las propuestas anteriores de DEC-F-014, DEC-F-011 y DEC-F-024 donde difieran.
+
+### Postulantes docentes (MOD-10, RF-21)
+
+- **Estados de la convocatoria:** BORRADOR → ABIERTA → CERRADA → FINALIZADA. Los registra el Director. Las convocatorias anteriores a esta definición, sin estado, se tratan como ABIERTAS.
+- **Estados de la postulación:**
+  - RECIBIDA → EN_EVALUACION → SELECCIONADA o NO_SELECCIONADA.
+  - El resultado comunicado es obligatorio en los dos finales.
+- **Datos mínimos:** nombre completo, CI, correo, teléfono, si tiene diplomado en educación superior, si tiene maestría, y área de interés o materias a las que postula.
+- **Acceso:**
+  - Solo el Director ve los CV, los datos personales, los méritos y la evaluación.
+  - Secretaría puede registrar la recepción de una postulación que llega en físico, con su CV, pero después no la consulta ni descarga el CV.
+  - Coordinación no tiene acceso.
+- **Fuera de fecha:** se eligió la segunda opción propuesta.
+  - La postulación se registra con estado FUERA_DE_PLAZO y no pasa a evaluación; no se rechaza el registro.
+  - Se registran postulaciones mientras la convocatoria está ABIERTA o CERRADA, nunca en BORRADOR ni FINALIZADA.
+- **Reemplazo del CV:** solo mientras la convocatoria está ABIERTA, y queda en la auditoría. El CV anterior se conserva como historial. Con la convocatoria CERRADA el CV no cambia.
+
+### POA (MOD-11, RF-22, CU-22)
+
+- **Origen:** la contadora de la JAF elabora el POA y la Dirección lo revisa y firma. En el sistema se carga a mano la gestión con su presupuesto y actividades, junto con el PDF oficial de respaldo.
+- **Comparación entre gestiones:**
+  - presupuesto total y asignado frente a monto ejecutado;
+  - porcentaje de avance físico;
+  - actividades cumplidas y pendientes;
+  - estado de las actividades por año de gestión.
+- **Acceso:** solo el Director ve montos, presupuestos y el PDF de respaldo. Coordinación y Secretaría ven actividades, metas, avance físico y estados, sin montos.
+
+### Memoria institucional (MOD-12, RF-23, CU-23)
+
+- **Titulados:** estudiante, modalidad de graduación, fecha de defensa, nota final, número de título en provisión y acta de graduación en PDF. Sirve para los reportes 2021–2026 de acreditación.
+- **Trabajos de grado e investigaciones:**
+  - Campos: título, tipo (TESIS, PROYECTO_GRADO o INVESTIGACION_DOCENTE), estudiante, docente tutor, línea de investigación, estado y fecha de registro.
+- **Pasantías y trabajo dirigido:** carta de solicitud, empresa de destino, fecha, estado y visto bueno.
+- **Eventos y talleres:**
+  - Campos: nombre, tipo, fechas de inicio y fin, lugar o enlace, expositor y participantes estimados.
+  - Meta de referencia: 2 eventos por mes.
+- **Asistencia:** por minimización de datos, solo nombre completo, registro universitario (si aplica) y correo; el celular es opcional.
+- **Certificados:** no se envían de forma automática ni masiva. Se registra la lista de asistencia y se vincula el certificado PDF al evento.
+
+### Ajustes al implementar (2026-12-11)
+
+Resuelven diferencias entre las respuestas y el estado del repositorio, sin crear reglas nuevas de negocio:
+
+1. **Esquema citado:** el `V5__init_seguimiento_alertas_rpa.sql` mencionado no existe en el repositorio (la V5 real es la malla), y tampoco existen las tablas de POA ni de memoria. Se crean tablas nuevas (V14 a V16) con los campos indicados.
+2. **Estudiante sin expediente:** no hay registro central de estudiantes (depende del Incremento 3, pausado). Titulados, trabajos y pasantías guardan el nombre y el registro del estudiante como texto, como las cartas de mesa. Cuando exista el registro central se podrán enlazar sin perder datos.
+3. **Asistencia registrada por el personal:**
+   - El formulario o QR que llenarían los propios asistentes exigiría una página pública sin cuenta. El alcance actual no prevé cuentas ni páginas públicas para estudiantes.
+   - Los asistentes los registra el personal. El QR queda pendiente de decidir si se expone una página pública y con qué protección.
+4. **Sin catálogo oficial:**
+   - La modalidad de graduación y el tipo de evento se registran como texto, con sugerencias tomadas de los valores ya usados. No se inventa un catálogo.
+   - El número de título se agrega después, porque se obtiene en el campus luego del acta.
+5. **Flujo de pasantías:**
+   - Toma los pasos de la entrevista: carta del estudiante, carta del Director a la empresa, respuesta de la empresa y visto bueno.
+   - Estados: SOLICITADA → CARTA_ENVIADA → ACEPTADA_POR_EMPRESA o RECHAZADA_POR_EMPRESA → CON_VISTO_BUENO.
+   - Solo el Director da el visto bueno.
+6. **Estados de un trabajo de grado:** EN_CURSO → CONCLUIDO o CANCELADO.
+7. **Evaluación:** una postulación pasa a evaluación cuando la convocatoria está CERRADA. Una convocatoria no se finaliza con postulaciones RECIBIDAS o EN_EVALUACION.
+8. **Permisos:**
+   - Memoria institucional: los tres perfiles registran y consultan.
+   - El POA lo registra el Director, incluidos los avances, porque llevan montos.
+9. **Un POA por año de gestión:** la reformulación de un POA no está definida.

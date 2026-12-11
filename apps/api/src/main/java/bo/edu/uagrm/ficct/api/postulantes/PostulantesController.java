@@ -5,6 +5,9 @@ import bo.edu.uagrm.ficct.api.postulantes.PostulantesDtos.DetalleConvocatoria;
 import bo.edu.uagrm.ficct.api.postulantes.PostulantesDtos.DetallePostulacion;
 import bo.edu.uagrm.ficct.api.postulantes.PostulantesDtos.NuevaConvocatoria;
 import bo.edu.uagrm.ficct.api.postulantes.PostulantesDtos.NuevaPostulacion;
+import bo.edu.uagrm.ficct.api.postulantes.PostulantesDtos.NuevoEstadoConvocatoria;
+import bo.edu.uagrm.ficct.api.postulantes.PostulantesDtos.NuevoEstadoPostulacion;
+import bo.edu.uagrm.ficct.api.postulantes.PostulantesDtos.Recepcion;
 import bo.edu.uagrm.ficct.api.postulantes.PostulantesDtos.ResumenConvocatoria;
 import bo.edu.uagrm.ficct.api.postulantes.PostulantesDtos.ResumenPostulacion;
 import bo.edu.uagrm.ficct.api.seguridad.UsuarioAutenticado;
@@ -81,6 +84,51 @@ public class PostulantesController {
       @AuthenticationPrincipal UsuarioAutenticado actor,
       HttpServletRequest request) {
     return postulantes.registrarPostulacion(id, datos, curriculum, actor, request.getRemoteAddr());
+  }
+
+  @PostMapping("/api/convocatorias-docentes/{id}/estado")
+  @ResponseStatus(HttpStatus.CREATED)
+  public DetalleConvocatoria cambiarEstadoConvocatoria(
+      @PathVariable long id,
+      @Valid @RequestBody NuevoEstadoConvocatoria datos,
+      @AuthenticationPrincipal UsuarioAutenticado actor,
+      HttpServletRequest request) {
+    return postulantes.cambiarEstadoConvocatoria(id, datos, actor, request.getRemoteAddr());
+  }
+
+  @PostMapping(
+      value = "/api/convocatorias-docentes/{id}/recepciones",
+      consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  @ResponseStatus(HttpStatus.CREATED)
+  public Recepcion registrarRecepcion(
+      @PathVariable long id,
+      @Valid @RequestPart("datos") NuevaPostulacion datos,
+      @RequestPart(value = "curriculum", required = false) MultipartFile curriculum,
+      @AuthenticationPrincipal UsuarioAutenticado actor,
+      HttpServletRequest request) {
+    return postulantes.registrarRecepcion(id, datos, curriculum, actor, request.getRemoteAddr());
+  }
+
+  @PostMapping("/api/postulaciones-docentes/{id}/estado")
+  @ResponseStatus(HttpStatus.CREATED)
+  public DetallePostulacion cambiarEstadoPostulacion(
+      @PathVariable long id,
+      @Valid @RequestBody NuevoEstadoPostulacion datos,
+      @AuthenticationPrincipal UsuarioAutenticado actor,
+      HttpServletRequest request) {
+    return postulantes.cambiarEstadoPostulacion(id, datos, actor, request.getRemoteAddr());
+  }
+
+  @PostMapping(
+      value = "/api/postulaciones-docentes/{id}/curriculums",
+      consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  @ResponseStatus(HttpStatus.CREATED)
+  public DetallePostulacion reemplazarCurriculum(
+      @PathVariable long id,
+      @RequestPart(value = "curriculum", required = false) MultipartFile curriculum,
+      @AuthenticationPrincipal UsuarioAutenticado actor,
+      HttpServletRequest request) {
+    return postulantes.reemplazarCurriculum(id, curriculum, actor, request.getRemoteAddr());
   }
 
   @GetMapping("/api/postulaciones-docentes/configuracion-cv")

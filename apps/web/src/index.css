@@ -656,6 +656,12 @@ tbody tr:hover {
   white-space: nowrap;
 }
 
+.tabla__numero {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .tabla__vacia {
   text-align: center;
   color: var(--texto-suave);
@@ -1335,6 +1341,10 @@ td .etiqueta + .etiqueta,
   .tabla-desplazable td {
     padding: 0.15rem 0;
     border: none;
+  }
+
+  .tabla-desplazable .tabla__numero {
+    text-align: left;
   }
 
   .tabla-desplazable .tabla__acciones {
@@ -3513,4 +3523,57 @@ td .etiqueta + .etiqueta,
 
 .detalle__bloque > .nota {
   margin: 0;
+}
+
+/* Filas repetibles dentro de un formulario (actividades del POA). */
+.grupo-campos {
+  display: grid;
+  gap: var(--esp-3);
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.grupo-campos legend {
+  padding: 0;
+  margin-bottom: var(--esp-2);
+  font-weight: 600;
+  font-size: var(--letra-base);
+}
+
+.grupo-campos__fila {
+  grid-template-columns: 2fr 2fr 1fr auto;
+  align-items: end;
+  padding: var(--esp-3);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-pequeno);
+}
+
+@media (max-width: 760px) {
+  .grupo-campos__fila {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Área activa de la memoria institucional: cabecera con su acción, filtros y tablas. */
+.area-memoria {
+  display: grid;
+  gap: var(--esp-4, 1rem);
+}
+
+.area-memoria__cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--esp-3);
+}
+
+.area-memoria__cabecera h2 {
+  margin: 0 0 var(--esp-1);
+}
+
+.area-memoria__cabecera .nota {
+  margin: 0;
+  max-width: 60ch;
 }

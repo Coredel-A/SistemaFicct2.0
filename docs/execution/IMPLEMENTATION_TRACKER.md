@@ -55,7 +55,7 @@ Las casillas `[X]` en la sección documental significan que existe el documento;
 | 2 | MOD-02 correspondencia y MOD-03 documentos | Listo para desarrollo con alcance parcial (2026-12-07): criterios del roadmap verificados en local y commit creado; CI pendiente hasta el push. Base provisional documentada el 2026-12-08 para campos, corrección/anulación, indicadores y avisos; falta validación de autoridades y adaptar/probar el comportamiento si se decide implementarla. Sigue pendiente la vinculación a expediente. Carga en producción bloqueada por conservación, respaldos y prueba de restauración aprobados. |
 | 3 | MOD-04 trámites estudiantiles y MOD-05 casos especiales | **Pausado (2026-12-09)** por solicitud del usuario para priorizar el Incremento 4; no completado ni cancelado, se retomará después. Estado al pausar — En progreso (2026-12-08): primer recorrido validado en local (registro, consulta, historial, documentos, catálogo versionado de requisitos, derivación/respuesta externa, límite de materias con historial, cupos de referencia y comparación por PPA sin decisión). Sin commit. Bloqueado en determinaciones humanas, estados, exención CUP/PSA y requisitos obligatorios (ver FEAT-SOL-001). Ventanas/ampliaciones pendientes de implementar. **No apto para producción.** |
 | 4 | MOD-08 malla curricular, MOD-09 directorio/cobertura docente, MOD-06 oferta por periodo y MOD-07 mesas/cursos | **Listo para desarrollo (2026-12-11):** decisiones de la Dirección (§Validación del Incremento 4) y definiciones delegadas por el usuario implementadas (V12 y V13), con las validaciones de API y web en verde ([FEAT-ACAD-001](../modules/FEAT_ACAD_001_MALLA_Y_OFERTA_ACADEMICA.md), §Cierre del Incremento 4). Fuera de alcance, sin bloquearlo: oferta virtual (DEC-F-010) y directorio central de estudiantes (tras el Incremento 3). Carga de documentos en producción condicionada a la primera prueba de restauración en el servidor real ([RESPALDOS_Y_RESTAURACION](../operations/RESPALDOS_Y_RESTAURACION.md)). **No apto para producción hasta ese paso operativo.** |
-| 5 | MOD-10 postulantes, MOD-11 POA y MOD-12 memoria institucional | **En progreso (2026-12-09)** por instrucción del usuario, en paralelo con el Incremento 4 (que sigue en progreso) y con el 3 pausado. Avance: primer recorrido de MOD-10 implementado como estructura provisional ([FEAT-POST-001](../modules/FEAT_POST_001_CONVOCATORIAS_Y_POSTULANTES.md)): convocatoria con fechas y criterios propios, postulación recibida y CV PDF asociado a mano, solo Dirección y separado del directorio docente. Validado en local, sin commit. Estados, resultados, datos mínimos y retención de CV pendientes. MOD-11 y MOD-12 sin iniciar. **No completo. No apto para producción.** |
+| 5 | MOD-10 postulantes, MOD-11 POA y MOD-12 memoria institucional | **Listo para desarrollo (2026-12-11):** definiciones del usuario (DECISION_REGISTER, §Validación del Incremento 5) implementadas con V14–V16 y validaciones de API y web en verde ([FEAT-POST-001](../modules/FEAT_POST_001_CONVOCATORIAS_Y_POSTULANTES.md), [FEAT-INST-001](../modules/FEAT_INST_001_POA_Y_MEMORIA_INSTITUCIONAL.md)). Pendientes que no lo bloquean: formulario público de asistencia (QR; sin cuentas externas en el alcance actual), retención de CV y catálogos oficiales de modalidad y tipo de evento. **No apto para producción hasta la primera prueba de restauración.** |
 | 6 | MOD-13 OCR/importación y MOD-14 búsqueda | Pendiente |
 | 7 | MOD-15 alertas y MOD-16 reportes/analítica descriptiva | Pendiente |
 | 8 | MOD-16 predicción, MOD-17 RPA y MOD-14 asistente | Pendiente |
@@ -87,6 +87,24 @@ Al finalizar una tarea de desarrollo, actualizar este archivo con:
 - estado de salida (`Pendiente`, `En progreso`, `Bloqueado`, `Listo`).
 
 No usar “Listo” para un módulo completo si hay criterios bloqueantes o decisiones críticas sin resolver.
+
+### Sesión 2026-12-11 — cierre del Incremento 5
+
+- **Aporte del usuario:** definiciones de MOD-10, MOD-11 y MOD-12 (estados, datos mínimos, acceso, recepción física, POA y memoria). Registradas con los ajustes al implementar en el [registro de decisiones](../decisions/DECISION_REGISTER.md), §Validación del Incremento 5.
+- **Implementado:**
+  - V14, V15 y V16 (no destructivas).
+  - Postulantes: estados de convocatoria y postulación, datos mínimos, FUERA_DE_PLAZO, evaluación con la convocatoria cerrada y resultado obligatorio, recepción física por Secretaría (`RECIBIR_POSTULACIONES`), reemplazo auditado del CV.
+  - POA: gestión con PDF, actividades, avances y comparación; montos y PDF solo para el Director (`VER_MONTOS_POA`).
+  - Memoria: titulados con acta y número de título, trabajos de grado, pasantías con visto bueno del Director, eventos con asistencia mínima, certificados vinculados y meta mensual configurable (`ficct.memoria.meta-eventos-mes`).
+  - Reutiliza `DocumentosPlanificacion` para los PDF (carga sujeta a `ficct.adjuntos.carga-habilitada`).
+- **Interfaz:** postulantes reescrito con los componentes comunes; módulos nuevos POA (`/poa`) y Memoria institucional (`/memoria`, en pestañas) en el grupo «Gestión institucional».
+- **RF/CU:** RF-21, RF-22 y RF-23; CU-21, CU-22 y CU-23.
+- **Validaciones:**
+  - API: `./mvnw -B spotless:apply verify`, 251 pruebas en verde. Nuevas: `FlujoPostulantesTests` (7), `PoaTests` (4) y `MemoriaInstitucionalTests` (8).
+  - Web: `npm run lint`, `format:check`, `typecheck`, `npx vitest run` (96 pruebas) y `npm run build`, en verde.
+  - CA-16 en navegador como Coordinación y Secretaría, a 1366 y 420 px (POA, memoria en sus cuatro áreas y detalles, postulantes): sin desbordes ni errores de consola. Se corrigió la alineación de cifras en vista angosta y se agregó una nota para convocatorias sin historial (anteriores a V14).
+  - Las vistas del Director (montos del POA, evaluación, visto bueno) se verificaron con pruebas de API y de componente: no hay cuenta de prueba del Director.
+- **Estado de salida:** Incremento 5 `Listo` para desarrollo; no apto para producción hasta la primera prueba de restauración. Incremento 3 `Pausado` y sin tocar.
 
 ### Sesión 2026-12-11 — cierre del Incremento 4
 

@@ -12,6 +12,9 @@ Convención de Flyway: `V<n>__<descripcion_en_snake_case>.sql` (por ejemplo `V1_
 - V11 (estados de los planes, documentos de la oferta, grupos compartidos, cartas de mesa extraordinaria y cobertura docente; tablas de solo inserción, y fecha y hora opcionales en las sesiones de mesas y cursos; no destructiva) corresponde al Incremento 4, por instrucción del usuario.
 - V12 (versión vigente de cada plan de malla, equivalencias entre planes con anulación, datos de docente —correo institucional y categoría— y oficios de remisión al CPD; tablas nuevas de solo inserción; no destructiva) corresponde al Incremento 4, según las decisiones validadas el 2026-12-11.
 - V13 (estados EN_CURSO y CERRADO del ciclo de la oferta, oficio al CPD de una corrección en curso, documento de aprobación del Vicedecano —amplía `oferta_documento.tipo` a 40 caracteres— y postulación de origen de un docente; no destructiva) cierra el Incremento 4 según las definiciones delegadas del 2026-12-11.
+- V14 (estados de convocatoria y de postulación como historiales de solo inserción, y datos mínimos de la postulación en columnas opcionales; no destructiva): validación del Incremento 5, 2026-12-11.
+- V15 (POA por gestión con su PDF, actividades y avances de solo inserción; crea `rechazar_cambio_institucional()`; no destructiva): MOD-11.
+- V16 (titulados y número de título, trabajos de grado y sus estados, pasantías y sus pasos, eventos, asistentes y documentos del evento, todo de solo inserción; no destructiva): MOD-12.
 - Las migraciones no deben ser destructivas: los registros existentes deben seguir consultables.
 - Una migración publicada no se edita; los cambios se hacen con una migración nueva.
 - No incluir datos personales reales ni credenciales en migraciones.

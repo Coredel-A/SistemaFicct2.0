@@ -159,7 +159,31 @@ public enum Permiso {
    * completo"). Se separa de {@link #CONSULTAR_POSTULANTES} para que una futura apertura de datos
    * mínimos a otros perfiles no les dé acceso al CV.
    */
-  GESTIONAR_CV_POSTULANTES;
+  GESTIONAR_CV_POSTULANTES,
+
+  /**
+   * Registrar la recepción de una postulación que llega en físico, con su CV, sin consultarla
+   * después ni descargar el CV (Validación del Incremento 5: Secretaría).
+   */
+  RECIBIR_POSTULACIONES,
+
+  /** Consultar el POA: actividades, metas, avance físico y estados, sin montos (MOD-11). */
+  CONSULTAR_POA,
+
+  /** Ver montos, presupuestos y el PDF de respaldo del POA: solo Director (RNF-08). */
+  VER_MONTOS_POA,
+
+  /** Registrar la gestión del POA y sus avances (llevan montos): solo Director. */
+  REGISTRAR_POA,
+
+  /** Consultar la memoria institucional: titulados, trabajos, pasantías y eventos (MOD-12). */
+  CONSULTAR_MEMORIA,
+
+  /** Registrar en la memoria institucional (los tres perfiles). */
+  REGISTRAR_MEMORIA,
+
+  /** Dar el visto bueno a una pasantía o trabajo dirigido: solo Director. */
+  DAR_VISTO_BUENO_PASANTIAS;
 
   /** Autoridad de Spring Security asociada (por ejemplo, {@code PERM_ADMINISTRAR_CUENTAS}). */
   public String autoridad() {

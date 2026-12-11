@@ -30,3 +30,19 @@ export function tamano(bytes: number): string {
 }
 
 export const ETIQUETA_TIPO = { RECIBIDA: 'Recibida', EMITIDA: 'Emitida' } as const;
+
+const MONTO = new Intl.NumberFormat('es-BO', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+const DECIMAL = new Intl.NumberFormat('es-BO', { maximumFractionDigits: 2 });
+
+/** Monto en bolivianos con dos decimales; `—` si no hay dato o no se puede ver. */
+export function monto(valor: number | null | undefined): string {
+  return valor === null || valor === undefined ? '—' : `Bs ${MONTO.format(valor)}`;
+}
+
+/** Porcentaje con hasta dos decimales. */
+export function porcentaje(valor: number | null | undefined): string {
+  return valor === null || valor === undefined ? '—' : `${DECIMAL.format(valor)} %`;
+}

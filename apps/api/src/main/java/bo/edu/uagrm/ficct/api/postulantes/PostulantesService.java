@@ -9,8 +9,13 @@ import bo.edu.uagrm.ficct.api.postulantes.PostulantesDtos.ConfiguracionCurriculu
 import bo.edu.uagrm.ficct.api.postulantes.PostulantesDtos.Curriculum;
 import bo.edu.uagrm.ficct.api.postulantes.PostulantesDtos.DetalleConvocatoria;
 import bo.edu.uagrm.ficct.api.postulantes.PostulantesDtos.DetallePostulacion;
+import bo.edu.uagrm.ficct.api.postulantes.PostulantesDtos.EstadoConvocatoria;
+import bo.edu.uagrm.ficct.api.postulantes.PostulantesDtos.EstadoPostulacion;
 import bo.edu.uagrm.ficct.api.postulantes.PostulantesDtos.NuevaConvocatoria;
 import bo.edu.uagrm.ficct.api.postulantes.PostulantesDtos.NuevaPostulacion;
+import bo.edu.uagrm.ficct.api.postulantes.PostulantesDtos.NuevoEstadoConvocatoria;
+import bo.edu.uagrm.ficct.api.postulantes.PostulantesDtos.NuevoEstadoPostulacion;
+import bo.edu.uagrm.ficct.api.postulantes.PostulantesDtos.Recepcion;
 import bo.edu.uagrm.ficct.api.postulantes.PostulantesDtos.ResumenConvocatoria;
 import bo.edu.uagrm.ficct.api.postulantes.PostulantesDtos.ResumenPostulacion;
 import bo.edu.uagrm.ficct.api.postulantes.PostulantesRepositorio.ConvocatoriaCompleta;
@@ -46,6 +51,7 @@ public class PostulantesService {
   static final String CONSULTAR = "hasAuthority('PERM_CONSULTAR_POSTULANTES')";
   static final String REGISTRAR = "hasAuthority('PERM_REGISTRAR_POSTULANTES')";
   static final String GESTIONAR_CV = "hasAuthority('PERM_GESTIONAR_CV_POSTULANTES')";
+  static final String RECIBIR = "hasAuthority('PERM_RECIBIR_POSTULACIONES')";
 
   static final String AVISO_CONVOCATORIA =
       "Los criterios son el texto registrado para esta convocatoria. No son reglas permanentes y"
@@ -78,17 +84,50 @@ public class PostulantesService {
     this.reloj = reloj;
   }
 
-  @PreAuthorize(CONSULTAR)
+  @PreAuthorize(CONSULTAR + " or " + RECIBIR)
   @Transactional(readOnly = true)
   public Pagina<ResumenConvocatoria> convocatorias(int pagina, int tamano) {
     return repositorio.convocatorias(pagina, tamano);
   }
 
-  @PreAuthorize(CONSULTAR)
+  @PreAuthorize(CONSULTAR + " or " + RECIBIR)
   @Transactional(readOnly = true)
   public DetalleConvocatoria convocatoria(long id) {
     ConvocatoriaCompleta c = buscarConvocatoria(id);
-    return new DetalleConvocatoria(c.resumen(), c.criterios(), AVISO_CONVOCATORIA);
+    return new DetalleConvocatoria(
+        c.resumen(), c.criterios(), repositorio.historialConvocatoria(id), AVISO_CONVOCATORIA);
+  }
+
+  /**
+   * BORRADOR → ABIERTA → CERRADA → FINALIZADA. No se finaliza con postulaciones RECIBIDAS o EN
+   * EVALUACIÓN (Validación del Incremento 5).
+   */
+  @PreAuthorize(REGISTRAR)
+  @Transactional
+  public DetalleConvocatoria cambiarEstadoConvocatoria(
+      long id, NuevoEstadoConvocatoria s, UsuarioAutenticado actor, String ip) {
+    repositorio.bloquearConvocatoria(id);
+    EstadoConvocatoria actual = buscarConvocatoria(id).resumen().estado();
+    if (!actual.puedePasarA(s.estado())) {
+      throw ErrorOperacion.conflicto(
+          "TRANSICION_NO_PERMITIDA",
+          "Una convocatoria " + actual.name() + " no puede pasar a " + s.estado().name() + ".");
+    }
+    if (s.estado() == EstadoConvocatoria.FINALIZADA && repositorio.pendientes(id) > 0) {
+      throw ErrorOperacion.conflicto(
+          "POSTULACIONES_PENDIENTES",
+          "Registre el resultado de todas las postulaciones antes de finalizar la convocatoria.");
+    }
+    repositorio.insertarEstadoConvocatoria(id, s.estado(), reloj.instant(), actor.id());
+    auditoria.registrar(
+        EventoAuditoria.de(AccionAuditoria.CONVOCATORIA_ESTADO_CAMBIADO, ResultadoAuditoria.EXITO)
+            .actor(actor.id(), actor.nombreUsuario())
+            .entidad("convocatoria_docente", id)
+            .ip(ip)
+            .detalle("anterior", actual.name())
+            .detalle("estado", s.estado().name())
+            .construir());
+    return convocatoria(id);
   }
 
   @PreAuthorize(REGISTRAR)
@@ -107,6 +146,8 @@ public class PostulantesService {
             s.criterios().strip(),
             reloj.instant(),
             actor.id());
+    repositorio.insertarEstadoConvocatoria(
+        id, EstadoConvocatoria.BORRADOR, reloj.instant(), actor.id());
     auditoria.registrar(
         EventoAuditoria.de(
                 AccionAuditoria.CONVOCATORIA_DOCENTE_REGISTRADA, ResultadoAuditoria.EXITO)
@@ -127,10 +168,9 @@ public class PostulantesService {
   }
 
   /**
-   * Registra una postulación recibida junto con su CV en PDF, en una sola operación: sin un CV
-   * válido no se registra la postulación. Una fecha de recepción fuera de las fechas de la
-   * convocatoria se informa en el resumen, pero no se rechaza: cómo tratar esos casos no está
-   * definido. Respeta la habilitación de cargas y los límites provisionales de DEC-T-002.
+   * Registra una postulación recibida (Dirección) junto con su CV en PDF, en una sola operación:
+   * sin un CV válido no se registra. Fuera de las fechas de la convocatoria queda FUERA_DE_PLAZO y
+   * no pasa a evaluación; solo se registra mientras la convocatoria está ABIERTA o CERRADA.
    */
   @PreAuthorize(REGISTRAR + " and " + GESTIONAR_CV)
   public DetallePostulacion registrarPostulacion(
@@ -139,7 +179,42 @@ public class PostulantesService {
       MultipartFile curriculum,
       UsuarioAutenticado actor,
       String ip) {
-    transaccion.executeWithoutResult(estado -> buscarConvocatoria(convocatoriaId));
+    long id = registrar(convocatoriaId, s, curriculum, "DIRECCION", actor, ip);
+    return transaccion.execute(estado -> armarPostulacion(id));
+  }
+
+  /**
+   * Recepción de una postulación en físico (Secretaría): mismas reglas, pero la respuesta no
+   * incluye datos personales ni el CV, que solo ve el Director.
+   */
+  @PreAuthorize(RECIBIR)
+  public Recepcion registrarRecepcion(
+      long convocatoriaId,
+      NuevaPostulacion s,
+      MultipartFile curriculum,
+      UsuarioAutenticado actor,
+      String ip) {
+    long id = registrar(convocatoriaId, s, curriculum, "RECEPCION_FISICA", actor, ip);
+    return transaccion.execute(estado -> {
+      PostulacionCompleta p = buscarPostulacion(id);
+      return new Recepcion(
+          id,
+          convocatoriaId,
+          p.convocatoriaTitulo(),
+          p.resumen().fechaRecepcion(),
+          p.resumen().estado(),
+          p.resumen().registradoEn());
+    });
+  }
+
+  private long registrar(
+      long convocatoriaId,
+      NuevaPostulacion s,
+      MultipartFile curriculum,
+      String canal,
+      UsuarioAutenticado actor,
+      String ip) {
+    transaccion.executeWithoutResult(estado -> exigirQueRecibe(convocatoriaId));
     archivos.exigirCargaHabilitada();
     ArchivoValidado validado = null;
     try {
@@ -157,31 +232,140 @@ public class PostulantesService {
         throw e;
       }
       ArchivoValidado listo = validado;
-      Long id =
-          transaccion.execute(estado -> {
-            Instant ahora = reloj.instant();
-            long postulacionId =
-                repositorio.insertarPostulacion(
-                    convocatoriaId,
-                    s.nombrePostulante().strip(),
-                    s.fechaRecepcion(),
-                    texto(s.observacion()),
-                    ahora,
-                    actor.id());
-            auditoria.registrar(
-                EventoAuditoria.de(
-                        AccionAuditoria.POSTULACION_DOCENTE_REGISTRADA, ResultadoAuditoria.EXITO)
-                    .actor(actor.id(), actor.nombreUsuario())
-                    .entidad("postulacion_docente", postulacionId)
-                    .ip(ip)
-                    .detalle("convocatoriaId", String.valueOf(convocatoriaId))
-                    .construir());
-            guardarCurriculum(postulacionId, listo, actor, ip);
-            return postulacionId;
-          });
-      return transaccion.execute(estado -> armarPostulacion(id));
+      return transaccion.execute(estado -> {
+        repositorio.bloquearConvocatoria(convocatoriaId);
+        ConvocatoriaCompleta c = exigirQueRecibe(convocatoriaId);
+        Instant ahora = reloj.instant();
+        long postulacionId =
+            repositorio.insertarPostulacion(
+                convocatoriaId, s, texto(s.observacion()), ahora, actor.id());
+        boolean fuera =
+            s.fechaRecepcion().isBefore(c.resumen().fechaInicio())
+                || s.fechaRecepcion().isAfter(c.resumen().fechaCierre());
+        EstadoPostulacion inicial =
+            fuera ? EstadoPostulacion.FUERA_DE_PLAZO : EstadoPostulacion.RECIBIDA;
+        repositorio.insertarEstadoPostulacion(postulacionId, inicial, null, ahora, actor.id());
+        auditoria.registrar(
+            EventoAuditoria.de(
+                    AccionAuditoria.POSTULACION_DOCENTE_REGISTRADA, ResultadoAuditoria.EXITO)
+                .actor(actor.id(), actor.nombreUsuario())
+                .entidad("postulacion_docente", postulacionId)
+                .ip(ip)
+                .detalle("convocatoriaId", String.valueOf(convocatoriaId))
+                .detalle("canal", canal)
+                .detalle("estado", inicial.name())
+                .construir());
+        guardarCurriculum(postulacionId, listo, actor, ip);
+        return postulacionId;
+      });
     } finally {
       archivos.descartar(validado);
+    }
+  }
+
+  private ConvocatoriaCompleta exigirQueRecibe(long convocatoriaId) {
+    ConvocatoriaCompleta c = buscarConvocatoria(convocatoriaId);
+    if (!c.resumen().estado().recibe()) {
+      throw ErrorOperacion.conflicto(
+          "CONVOCATORIA_NO_RECIBE",
+          "La convocatoria está "
+              + c.resumen().estado().name()
+              + ": solo se registran postulaciones si está abierta o cerrada.");
+    }
+    return c;
+  }
+
+  /**
+   * Evaluación y resultado (solo Dirección), con la convocatoria CERRADA. SELECCIONADA y
+   * NO_SELECCIONADA exigen el resultado comunicado.
+   */
+  @PreAuthorize(REGISTRAR + " and " + GESTIONAR_CV)
+  @Transactional
+  public DetallePostulacion cambiarEstadoPostulacion(
+      long id, NuevoEstadoPostulacion s, UsuarioAutenticado actor, String ip) {
+    PostulacionCompleta p = buscarPostulacion(id);
+    repositorio.bloquearConvocatoria(p.resumen().convocatoriaId());
+    p = buscarPostulacion(id);
+    if (p.convocatoriaEstado() != EstadoConvocatoria.CERRADA) {
+      throw ErrorOperacion.conflicto(
+          "CONVOCATORIA_NO_CERRADA", "Las postulaciones se evalúan con la convocatoria cerrada.");
+    }
+    EstadoPostulacion actual = p.resumen().estado();
+    if (!actual.puedePasarA(s.estado())) {
+      throw ErrorOperacion.conflicto(
+          "TRANSICION_NO_PERMITIDA",
+          actual == EstadoPostulacion.FUERA_DE_PLAZO
+              ? "Una postulación fuera de plazo no pasa a evaluación."
+              : "Una postulación "
+                  + actual.name()
+                  + " no puede pasar a "
+                  + s.estado().name()
+                  + ".");
+    }
+    String resultado = texto(s.resultado());
+    if (s.estado().exigeResultado() && resultado == null) {
+      throw ErrorOperacion.datosInvalidos(
+          "RESULTADO_REQUERIDO", "Indique el resultado comunicado al postulante.");
+    }
+    repositorio.insertarEstadoPostulacion(id, s.estado(), resultado, reloj.instant(), actor.id());
+    auditoria.registrar(
+        EventoAuditoria.de(AccionAuditoria.POSTULACION_ESTADO_CAMBIADO, ResultadoAuditoria.EXITO)
+            .actor(actor.id(), actor.nombreUsuario())
+            .entidad("postulacion_docente", id)
+            .ip(ip)
+            .detalle("anterior", actual.name())
+            .detalle("estado", s.estado().name())
+            .construir());
+    return armarPostulacion(id);
+  }
+
+  /**
+   * Reemplaza el CV mientras la convocatoria está ABIERTA. El anterior se conserva; el último es el
+   * vigente.
+   */
+  @PreAuthorize(REGISTRAR + " and " + GESTIONAR_CV)
+  public DetallePostulacion reemplazarCurriculum(
+      long id, MultipartFile curriculum, UsuarioAutenticado actor, String ip) {
+    transaccion.executeWithoutResult(estado -> exigirAbierta(id));
+    archivos.exigirCargaHabilitada();
+    ArchivoValidado validado = null;
+    try {
+      try {
+        validado = archivos.validar(curriculum);
+      } catch (ErrorOperacion e) {
+        auditoria.registrar(
+            EventoAuditoria.de(AccionAuditoria.POSTULACION_CV_RECHAZADO, ResultadoAuditoria.FALLO)
+                .actor(actor.id(), actor.nombreUsuario())
+                .entidad("postulacion_docente", id)
+                .ip(ip)
+                .detalle("motivo", e.codigo())
+                .construir());
+        throw e;
+      }
+      ArchivoValidado listo = validado;
+      return transaccion.execute(estado -> {
+        PostulacionCompleta p = buscarPostulacion(id);
+        repositorio.bloquearConvocatoria(p.resumen().convocatoriaId());
+        exigirAbierta(id);
+        guardarCurriculum(id, listo, actor, ip);
+        auditoria.registrar(
+            EventoAuditoria.de(AccionAuditoria.POSTULACION_CV_REEMPLAZADO, ResultadoAuditoria.EXITO)
+                .actor(actor.id(), actor.nombreUsuario())
+                .entidad("postulacion_docente", id)
+                .ip(ip)
+                .construir());
+        return armarPostulacion(id);
+      });
+    } finally {
+      archivos.descartar(validado);
+    }
+  }
+
+  private void exigirAbierta(long postulacionId) {
+    if (buscarPostulacion(postulacionId).convocatoriaEstado() != EstadoConvocatoria.ABIERTA) {
+      throw ErrorOperacion.conflicto(
+          "CONVOCATORIA_NO_ABIERTA",
+          "El CV solo se reemplaza mientras la convocatoria está abierta.");
     }
   }
 
@@ -195,7 +379,7 @@ public class PostulantesService {
     return armarPostulacion(id);
   }
 
-  @PreAuthorize(GESTIONAR_CV)
+  @PreAuthorize(GESTIONAR_CV + " or " + RECIBIR)
   public ConfiguracionCurriculum configuracionCurriculum() {
     return archivos.configuracion();
   }
@@ -252,8 +436,11 @@ public class PostulantesService {
     return new DetallePostulacion(
         p.resumen(),
         p.convocatoriaTitulo(),
+        p.convocatoriaEstado(),
+        p.datos(),
         p.observacion(),
         repositorio.curriculums(id),
+        repositorio.historialPostulacion(id),
         AVISO_POSTULACION);
   }
 

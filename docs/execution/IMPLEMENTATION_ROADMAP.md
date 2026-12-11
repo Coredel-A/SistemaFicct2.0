@@ -134,6 +134,8 @@ La fuente de RF/CU es [ESPECIFICACION_CONSOLIDADA_SISTEMA.md](../ESPECIFICACION_
 
 **Aceptación:** datos sensibles restringidos; convocatorias conservan versión de criterios; no se automatizan calificaciones ni designaciones; certificados y listas quedan vinculados al evento.
 
+**Estado (2026-12-11):** listo para desarrollo con las definiciones del usuario (V14–V16; FEAT-POST-001 y FEAT-INST-001). No apto para producción hasta la primera prueba de restauración. Pendiente sin bloquear: formulario público de asistencia por QR.
+
 ### Incremento 6 — OCR, importación y búsqueda de contenido
 
 **Módulos:** MOD-13 y MOD-14 (búsqueda estructurada/documental).

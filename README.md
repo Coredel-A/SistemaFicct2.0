@@ -170,6 +170,23 @@ Dentro de **Correspondencia**; API `/api/ocr` y `GET /api/correspondencia?texto=
 
 Migración `V17__ocr_y_busqueda_documental.sql` (solo añade tablas y la extensión `unaccent`).
 
+## Tablero, alertas y reportes (Incremento 7)
+
+Grupo **Seguimiento** del cliente web; API `/api/alertas` y `/api/reportes` ([FEAT-ANA-001](docs/modules/FEAT_ANA_001_ALERTAS_REPORTES_Y_TABLERO.md)). El tablero resume correspondencia, trámites, oferta, POA, eventos y alertas, cada uno con su periodo, fuente y último registro. Los reportes muestran las mismas cifras en tablas y las exportan a CSV; cada exportación queda en la auditoría. Son datos agregados, sin nombres, y los montos del POA solo los recibe el Director.
+
+Las alertas se calculan al consultarlas, explican su motivo y no envían ni cambian nada; atenderlas deja una constancia de solo inserción (migración `V23__atencion_de_alertas.sql`). No hay predicciones: faltan datos de matrícula ([evaluación](docs/ai/EVALUACION_DATOS_PREDICCION.md)).
+
+## Datos de demostración y copias de seguridad
+
+Con la base de datos en marcha y la API detenida:
+
+```bash
+node datos-prueba/datos.mjs restaurar   # carga los datos inventados de demostración
+node datos-prueba/datos.mjs respaldar   # guarda el estado actual en respaldos/FECHA
+```
+
+`restaurar` conserva la base anterior con otro nombre y muestra la contraseña de las cuentas. Detalle en [datos-prueba/README.md](datos-prueba/README.md). Solo para desarrollo.
+
 ## Validaciones
 
 Las mismas que ejecuta la CI:

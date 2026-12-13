@@ -12,6 +12,8 @@ target/
 
 # Archivos de almacenamiento local de documentos (Incremento 2 en adelante)
 /storage/
+# Copias de seguridad locales: pueden contener datos reales
+/respaldos/
 
 # IDE y sistema operativo
 .idea/

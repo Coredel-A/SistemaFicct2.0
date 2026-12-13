@@ -1,6 +1,6 @@
 # Estado y Backlog de Implementación
 
-**Última actualización:** 2026-12-12
+**Última actualización:** 2026-12-13
 **Estado global:** Incrementos 0 y 1 listos para desarrollo. Incremento 2 (correspondencia y documentos) listo para desarrollo con alcance parcial: base validada en local y con commit; la base provisional del 2026-12-08 (campos mínimos, corrección, anulación, bandeja) está implementada y validada en local, sin commit. **No apto para producción.** CI pendiente hasta el push. Incremento 3 (solicitudes y casos especiales): reanudado e implementado el 2026-12-12 con lo resuelto en las entrevistas; listo para desarrollo con cinco reglas provisionales; cambios de esta etapa sin commit; **no apto para producción**. **Incremento 4** (planificación académica) **listo para desarrollo el 2026-12-11**; no apto para producción hasta la primera prueba de restauración en el servidor real. Existe una base operativa provisional para orientar cambios futuros; la validación institucional y la política de conservación/respaldos antes de producción siguen pendientes.
 **Plan:** [IMPLEMENTATION_ROADMAP.md](./IMPLEMENTATION_ROADMAP.md)  
 **Catálogo funcional:** [MODULE_CATALOG.md](../MODULE_CATALOG.md)  
@@ -13,7 +13,7 @@ Las casillas `[X]` en la sección documental significan que existe el documento;
 - El repositorio contiene `apps/api` (Spring Boot), `apps/web` (React/Vite), `docs/` y la configuración raíz (`compose.yaml`, `.env.example`, CI). Versiones y comandos en el [README](../../README.md).
 - Git inicializado (rama `main`) el 2026-12-07 con los documentos preservados. Repositorio remoto **privado**: `https://github.com/Coredel-A/SistemaFicct2.0`.
 - Stack (ADR-010), mecanismo de autenticación (ADR-011), enfoque de almacenamiento (ADR-012) y estructura/CI (ADR-013) aprobados el 2026-12-07.
-- La división funcional propuesta comprende 17 módulos y está trazada a RF-01–RF-33 y CU-01–CU-34.
+- La división funcional propuesta comprende 16 módulos en alcance y el identificador MOD-17 retirado; se traza a RF-01–RF-33 y CU-01–CU-34, conservando los IDs retirados para trazabilidad.
 - Hay estados iniciales simples propuestos por proceso. Correspondencia usa actuaciones e indicadores derivados como base provisional; validar con las autoridades si requiere estados manuales.
 - Se documentaron propuestas revisables para la matriz de permisos (DEC-F-011), operación de cuentas/sesiones (DEC-T-004) y formatos/límites/retención/respaldo (DEC-T-002). Dirección debe validar la matriz y el procedimiento de cuentas antes de producción; soporte técnico/Dirección deben confirmar retención y respaldos antes de habilitar cargas en producción.
 
@@ -57,9 +57,8 @@ Las casillas `[X]` en la sección documental significan que existe el documento;
 | 4 | MOD-08 malla curricular, MOD-09 directorio/cobertura docente, MOD-06 oferta por periodo y MOD-07 mesas/cursos | **Listo para desarrollo (2026-12-11):** decisiones de la Dirección (§Validación del Incremento 4) y definiciones delegadas por el usuario implementadas (V12 y V13), con las validaciones de API y web en verde ([FEAT-ACAD-001](../modules/FEAT_ACAD_001_MALLA_Y_OFERTA_ACADEMICA.md), §Cierre del Incremento 4). Fuera de alcance, sin bloquearlo: oferta virtual (DEC-F-010) y directorio central de estudiantes (tras el Incremento 3). Carga de documentos en producción condicionada a la primera prueba de restauración en el servidor real ([RESPALDOS_Y_RESTAURACION](../operations/RESPALDOS_Y_RESTAURACION.md)). **No apto para producción hasta ese paso operativo.** |
 | 5 | MOD-10 postulantes, MOD-11 POA y MOD-12 memoria institucional | **Listo para desarrollo (2026-12-11):** definiciones del usuario (DECISION_REGISTER, §Validación del Incremento 5) implementadas con V14–V16 y validaciones de API y web en verde ([FEAT-POST-001](../modules/FEAT_POST_001_CONVOCATORIAS_Y_POSTULANTES.md), [FEAT-INST-001](../modules/FEAT_INST_001_POA_Y_MEMORIA_INSTITUCIONAL.md)). Pendientes que no lo bloquean: formulario público de asistencia (QR; sin cuentas externas en el alcance actual), retención de CV y catálogos oficiales de modalidad y tipo de evento. **No apto para producción hasta la primera prueba de restauración.** |
 | 6 | MOD-13 OCR/importación y MOD-14 búsqueda | **En progreso (2026-12-11):** primer recorrido validado en local para adjuntos de correspondencia (procesar una copia, revisar, validar y buscar; V17 y servicio `apps/ocr`) ([FEAT-DOC-001](../modules/FEAT_DOC_001_OCR_Y_BUSQUEDA_DOCUMENTAL.md)). Sin commit. **Bloqueado:** importador del CPD (RF-28, CU-27), sin muestras autorizadas. Parcial: RF-27 (solo texto validado de correspondencia). Pendiente: cola durable, autenticación entre servicios y validación de permisos. **No apto para producción.** |
-| 7 | MOD-15 alertas y MOD-16 reportes/analítica descriptiva | Pendiente |
-| 8 | MOD-16 predicción, MOD-17 RPA y MOD-14 asistente | Pendiente |
-| 9 | Endurecimiento, aceptación y operación | Pendiente |
+| 7 | MOD-15 alertas operativas/predictivas y MOD-16 reportes, dashboard y analítica | Plan actualizado el 2026-12-13 por DEC-F-025: incluye dashboard agregado y alertas predictivas consultivas sujetas a calidad/evaluación de datos. RPA y asistente quedan fuera del alcance. **En progreso (2026-12-13):** alertas operativas, reportes con CSV y tablero implementados y validados en local ([FEAT-ANA-001](../modules/FEAT_ANA_001_ALERTAS_REPORTES_Y_TABLERO.md)). **Predicciones bloqueadas** por DEC-T-006: no hay matrícula ni historial ([evaluación](../ai/EVALUACION_DATOS_PREDICCION.md)). Permisos y una regla de alerta por validar; no apto para producción. |
+| 8 | Endurecimiento, aceptación y operación | Pendiente |
 
 El detalle de entregables y criterios de salida está en [IMPLEMENTATION_ROADMAP.md](./IMPLEMENTATION_ROADMAP.md).
 
@@ -87,6 +86,38 @@ Al finalizar una tarea de desarrollo, actualizar este archivo con:
 - estado de salida (`Pendiente`, `En progreso`, `Bloqueado`, `Listo`). **Incremento 6** (OCR y búsqueda documental) **en progreso** desde el 2026-12-11: primer recorrido validado en local, sin commit; importador del CPD bloqueado; no apto para producción.
 
 No usar “Listo” para un módulo completo si hay criterios bloqueantes o decisiones críticas sin resolver.
+
+### Sesión 2026-12-13 — datos de demostración y copias de seguridad (desarrollo)
+
+- **Alcance:** datos inventados para todos los módulos implementados y un programa para restaurarlos o respaldar el estado actual. No cambia requisitos, permisos, migraciones ni el comportamiento del sistema.
+- **Archivos:** `datos-prueba/datos.mjs`, `datos-prueba/README.md`, `datos-prueba/demo/` (base y documentos), `README.md`, `.gitignore` (`respaldos/`) y `.gitattributes` (los documentos no se convierten).
+- **Datos personales:** nombres comparados con la base de desarrollo anterior, sin coincidencias; correos `.example`; la copia no guarda contraseñas. Los respaldos propios quedan fuera de Git.
+- **Comprobado:** restaurar, respaldar y volver a una base guardada; ingreso con las cuatro cuentas activas; 23 pantallas como Director a 1366 px; 16 adjuntos de correspondencia con su huella correcta y 68 actas descargables.
+- **No verificado:** las pantallas con estos datos en celular ni en otro equipo; CI (sin commit).
+- **Límites:** herramienta de desarrollo. No es la política institucional de respaldos, que sigue pendiente (DEC-T-002).
+
+### Sesión 2026-12-13 — Incremento 7: alertas, reportes y tablero
+
+- **RF/CU:** RF-08, RF-29 y RF-33; CU-07, CU-28 y CU-30. RF-30 y CU-29 **bloqueados**: solo se informa el motivo.
+- **API:** paquetes `alertas` y `reportes`, cinco permisos, dos acciones de auditoría y V23 (solo añade `alerta_atencion`). Tres reglas: seguimiento vencido, solicitudes sin resultado con la recepción cerrada (por confirmar) y capacidad por encima del límite de aviso. Seis reportes agregados con periodo, fuente y último registro, y su CSV.
+- **Web:** grupo «Seguimiento» con Tablero, Alertas y Reportes, e indicador de alertas en Inicio.
+- **Predicciones:** la evaluación encontró un solo periodo de oferta, ninguna capacidad registrada en la base local y ninguna matrícula. No se eligió algoritmo, variable ni umbral, y no se emite ninguna estimación.
+- **Pruebas:**
+  - API: `./mvnw spotless:check test`, 363 pruebas en verde. Nuevas: `AlertasTests`, `ReportesTests`, `ReportesSinDatosTests` y `ReporteCsvTests`.
+  - Web: `format:check`, `typecheck`, `lint`, `build` y `npx vitest run --maxWorkers=2` (154 pruebas), en verde. Nuevas: `ReportesYAlertas.test.tsx`.
+  - CA-16 en Chrome sin interfaz, con datos ficticios y en un entorno desechable: los tres perfiles a 1366 px; Director también a 820 y 420 px. Cubre los estados de carga, error con reintento, vacío y datos incompletos, los filtros, la descarga del CSV y la atención de una alerta.
+- **Fallo corregido durante la revisión visual:** sin ningún POA registrado, su reporte respondía 500. Quedó cubierto por `ReportesSinDatosTests`.
+- **No verificado:** CI (sin commit ni push), lector de pantalla y rendimiento con volumen representativo (RNF-14).
+- **Por validar con Dirección:** regla de solicitudes sin resultado, permisos de atención y exportación, métricas y formato de los reportes, fuente de matrícula para DEC-T-006. Además, la tabla de roles §3 niega el POA a Secretaría y el registro de decisiones se lo permite sin montos; se aplicó el registro.
+- **Estado de salida:** En progreso.
+
+### Sesión 2026-12-13 — actualización de alcance para Incremento 7
+
+- **Instrucción del usuario:** mantener el trabajo de alertas/reportes de Incremento 7, incorporar analítica y alertas predictivas en ese incremento, y añadir un dashboard con contenido inicial propuesto por el proyecto. Retirar RPA, asistente de consulta y voz del alcance completo.
+- **Documentación:** DEC-F-025 registra el cambio. El dashboard propuesto agrega correspondencia/seguimientos, trámites por tipo/situación, oferta y capacidad planificada, avance POA, eventos y alertas pendientes, con permisos, periodos, fuentes y fecha de actualización visibles; no muestra CV ni datos personales, restringe montos POA a Dirección y no confunde capacidad planificada con matrícula real.
+- **Predicciones:** se planifican para Incremento 7, pero quedan condicionadas a suficiencia/calidad de datos y evaluación temporal; deben presentar incertidumbre/factores/limitaciones y no accionar operaciones. DEC-T-006 sigue pendiente para el modelo y umbrales.
+- **RPA/asistente:** RF-31/RF-32 y CU-31/CU-33 (incluido CU-32 para reintentos) se conservan con sus IDs por trazabilidad, marcados fuera del alcance; MOD-17 se retira de la secuencia de implementación. El Incremento 8 pasa a endurecimiento y operación.
+- **Validación ejecutada:** revisión documental y `git diff --check`; no se ejecutaron pruebas de software por ser actualización del plan.
 
 ### Sesión 2026-12-13 — Incremento 4: registro de mesas y cursos
 

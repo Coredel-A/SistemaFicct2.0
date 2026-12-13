@@ -22,7 +22,7 @@ Estudiantes, docentes postulantes y otras unidades universitarias no tendrán cu
 
 El sistema no reemplaza al CPD, Registro y Trámites, JAF, Decanatura ni Vicedecanatura. Registrará las gestiones y respuestas recibidas de esas unidades y, en una etapa posterior, podrá incorporar integraciones si existen mecanismos autorizados.
 
-Las capacidades de OCR, importación asistida, analítica predictiva, RPA y asistente de consulta (incluida la posibilidad de voz) forman parte del alcance objetivo consolidado. Las etapas de la sección 8 ordenan su implementación de manera incremental; no significan que estas capacidades queden fuera del proyecto. La integración directa con sistemas externos sí depende de autorización y viabilidad técnica.
+OCR, importación asistida y analítica predictiva forman parte del alcance objetivo y se incorporan por etapas. Por instrucción del usuario del 2026-12-13, RPA, asistente de consulta en lenguaje natural y voz quedan fuera del alcance del sistema. La integración directa con sistemas externos depende de autorización y viabilidad técnica.
 
 ## 2. Actores y responsabilidades
 
@@ -178,27 +178,9 @@ En una etapa inicial, los usuarios internos podrán cargar informes recibidos de
 
 Los formatos admitidos deberán definirse con muestras reales. Un documento escaneado requerirá OCR y validación visual; un archivo tabular debe usar reglas de columnas y validación de datos. Una integración directa con CPD queda para una fase futura y depende de autorización y disponibilidad técnica.
 
-### 4.4. Automatización robótica de procesos (RPA)
+### 4.4. Capacidades retiradas del alcance
 
-**Usos posibles:** consolidar reportes periódicos, detectar registros pendientes o duplicados, preparar dossiers PDF y generar borradores de correo.
-
-**Salvaguardas y mejoras:**
-
-- Preferir APIs autorizadas del sistema para datos internos; usar automatización de navegador solo cuando sea necesaria para interactuar con una aplicación externa sin API.
-- El robot accederá mediante endpoints protegidos y permisos mínimos; no tendrá acceso directo irrestricto a la base de datos.
-- Toda ejecución tendrá bitácora, resultado, errores y opción de reintento sin duplicar operaciones.
-- La generación de documentos y borradores no equivale a aprobación, firma oficial ni envío. Un funcionario debe revisar y confirmar.
-- SHA-256 puede utilizarse para verificar que un archivo no cambió respecto de un hash de referencia; no constituye por sí solo una firma digital ni acredita la identidad del firmante.
-
-### 4.5. Asistente de consulta en lenguaje natural
-
-El asistente podrá ayudar a localizar expedientes, estados, oficios, materias, grupos y reportes mediante operaciones de consulta explícitamente permitidas.
-
-- Todas las peticiones pasarán por el backend y aplicarán los permisos del usuario autenticado.
-- No tendrá credenciales directas de base de datos ni ejecutará SQL libre.
-- Las respuestas deberán enlazar a los registros fuente y advertir cuando no haya datos suficientes.
-- Será de solo consulta en la primera versión; no aprobará, modificará ni creará registros.
-- Se recomienda comenzar con texto. La entrada por voz queda para una etapa posterior, tras definir procesamiento, almacenamiento y eliminación de audio.
+Por DEC-F-025, el sistema no implementará RPA, asistente de consulta en lenguaje natural ni voz. Las descripciones anteriores de estas funciones no son requisitos vigentes ni autorizan infraestructura o desarrollo para ellas.
 
 ## 5. Requisitos funcionales propuestos
 
@@ -235,10 +217,10 @@ Los requisitos siguientes consolidan y depuran el catálogo previo. “Primera v
 | RF-27 | El sistema deberá proporcionar búsqueda estructurada por campos y filtros según permisos del usuario. | Primera versión |
 | RF-28 | El sistema deberá permitir cargar informes del CPD y revisar/validar los datos extraídos antes de confirmarlos. | Evolución prioritaria |
 | RF-29 | El sistema deberá generar alertas operativas por reglas configuradas y permitir registrar su atención. | Primera versión |
-| RF-30 | El sistema podrá analizar datos históricos para estimar déficit de cupos y explicar los factores de la estimación sin modificar la planificación. | Posterior |
-| RF-31 | El sistema podrá consolidar datos y preparar reportes o borradores mediante procesos automatizados con bitácora y supervisión humana. | Posterior |
-| RF-32 | El sistema podrá ofrecer consultas en lenguaje natural mediante funciones autorizadas de solo lectura y enlaces a los registros fuente. | Posterior |
-| RF-33 | El sistema deberá generar reportes y exportaciones autorizadas de datos administrativos y estadísticos. | Primera versión |
+| RF-30 | El sistema podrá analizar datos históricos para estimar posible sobredemanda o déficit de capacidad por materia/periodo y explicar factores, incertidumbre y limitaciones sin modificar la planificación. | Incremento 7; condicionado a calidad y evaluación suficiente de datos |
+| RF-31 | Requisito retirado del alcance por DEC-F-025 (2026-12-13): automatización RPA. Se conserva el identificador para trazabilidad histórica; no implementar. | Fuera del alcance |
+| RF-32 | Requisito retirado del alcance por DEC-F-025 (2026-12-13): asistente de consulta en lenguaje natural/voz. Se conserva el identificador para trazabilidad histórica; no implementar. | Fuera del alcance |
+| RF-33 | El sistema deberá generar reportes y exportaciones autorizadas de datos administrativos y estadísticos, y ofrecer un dashboard interno de indicadores agregados con filtros pertinentes, fuentes, periodos y fecha de actualización visibles. | Incremento 7 |
 
 ## 6. Requisitos no funcionales propuestos
 
@@ -253,7 +235,7 @@ Los requisitos siguientes consolidan y depuran el catálogo previo. “Primera v
 | RNF-07 | Las transiciones de estado y su evento de auditoría deberán persistirse de manera consistente y atómica. |
 | RNF-08 | Los datos sensibles, incluidos currículums y POA, tendrán permisos restringidos y no se incluirán innecesariamente en logs. |
 | RNF-09 | Los archivos originales y sus metadatos se conservarán sin alteración por el procesamiento OCR; el texto derivado tendrá vínculo y versión. |
-| RNF-10 | La caída de OCR, predicción, RPA o asistente no deberá impedir el registro y la gestión manual de funciones administrativas principales. |
+| RNF-10 | La caída de OCR o analítica predictiva no deberá impedir el registro y la gestión manual de funciones administrativas principales. |
 | RNF-11 | Se realizarán respaldos de la base de datos y de los archivos; se documentarán y probarán procedimientos de restauración. |
 | RNF-12 | Los servicios especializados recibirán solo los datos necesarios y no tendrán acceso irrestricto a la base de datos. |
 | RNF-13 | Los resultados de OCR, importación y predicción se identificarán como resultados derivados y requerirán revisión cuando el proceso lo establezca. |
@@ -297,14 +279,14 @@ Los casos de uso siguientes identifican la interacción principal. Los casos pri
 | CU-26 | Buscar registros mediante campos, filtros y texto OCR validado | Los tres actores según permisos | Primera versión |
 | CU-27 | Cargar un informe recibido del CPD y revisar datos detectados antes de confirmarlos | Personal interno autorizado | Evolución prioritaria; formatos por validar |
 | CU-28 | Consultar alertas y registrar su atención | Los tres actores según permisos | Primera versión |
-| CU-29 | Consultar análisis predictivo de cupos y sus factores explicativos | Director, Coordinador/a | Posterior |
-| CU-30 | Generar, revisar y exportar reportes | Los tres actores según permisos | Primera versión |
-| CU-31 | Ejecutar y consultar una consolidación o generación automatizada | Director o usuario expresamente autorizado | Posterior |
-| CU-32 | Revisar resultado, gestionar incidencia y reintentar una ejecución automatizada | Director o usuario expresamente autorizado | Posterior |
-| CU-33 | Consultar registros mediante asistente de texto | Los tres actores según permisos | Posterior |
+| CU-29 | Consultar estimaciones predictivas de demanda/capacidad, sus factores, incertidumbre y limitaciones | Director, Coordinador/a | Incremento 7; solo si hay datos/evaluación suficientes |
+| CU-30 | Consultar dashboard agregado, generar, revisar y exportar reportes autorizados | Los tres actores según permisos | Incremento 7 |
+| CU-31 | Caso de uso retirado del alcance por DEC-F-025 (2026-12-13): ejecución automatizada/RPA. Se conserva el identificador para trazabilidad histórica; no implementar. | Fuera del alcance |
+| CU-32 | Caso de uso retirado del alcance por DEC-F-025 (2026-12-13): revisión/reintento de ejecución RPA. Se conserva el identificador para trazabilidad histórica; no implementar. | Fuera del alcance |
+| CU-33 | Caso de uso retirado del alcance por DEC-F-025 (2026-12-13): asistente de consulta. Se conserva el identificador para trazabilidad histórica; no implementar. | Fuera del alcance |
 | CU-34 | Registrar y consultar resultados recibidos del campus u otra unidad externa | Auxiliar/Secretario/a, Coordinador/a, Director según permisos | Primera versión |
 
-Los servicios OCR, RPA, predicción y asistente son componentes internos del sistema, no actores humanos adicionales. Cualquier proceso automático deberá identificarse como tal en la bitácora.
+Los servicios OCR y de analítica predictiva son componentes internos, no actores humanos adicionales. Sus resultados se identifican como derivados y no sustituyen decisiones humanas.
 
 ## 8. Prioridades y etapas sugeridas
 
@@ -353,17 +335,21 @@ La planificación ejecutable por entregables, dependencias, criterios de salida 
 - Importación de informes del CPD solo al disponer de muestras autorizadas y esquema de campos.
 - Búsqueda sobre texto/documentos validados, respetando permisos.
 
-### Incremento 7 — alertas y reportes avanzados
+### Incremento 7 — alertas, analítica predictiva, reportes y dashboard
 
 - Alertas operativas con motivo, fuente, vencimiento y responsable.
+- Alertas predictivas consultivas, solo después de comprobar suficiencia/calidad de datos y evaluación temporal; mostrar factores, periodo, incertidumbre y limitaciones. No se generan si la evidencia no permite una predicción confiable.
+- Dashboard interno con métricas agregadas y filtrables de correspondencia/seguimientos, trámites por tipo/situación, oferta por periodo y capacidad planificada, avance agregado del POA y eventos institucionales, y alertas pendientes. Mostrar fuente, periodo y última actualización.
+- Aplicar permisos por rol en backend; los montos del POA permanecen restringidos a Dirección. No exponer CV ni datos personales en agregados, ni confundir capacidad planificada con inscripción real.
 - Reportes descriptivos y exportaciones autorizadas.
-- Analítica predictiva únicamente después de evaluar datos y criterios acordados; nunca modifica planificación.
 
-### Incremento 8 — RPA, asistente e integraciones autorizadas
+### Incremento 8 — endurecimiento y operación
 
-- RPA para procesos específicos con supervisión, permisos mínimos, bitácora e idempotencia.
-- Asistente de texto de solo lectura y enlaces a fuentes.
-- Voz e integración externa directa como evoluciones sujetas a evaluación de privacidad y autorización.
+- Pruebas de integración y E2E de flujos priorizados.
+- Accesibilidad, seguridad, respaldo/restauración y control de retención.
+- Manuales, monitoreo, gestión de incidentes y despliegue reproducible.
+
+**Fuera del alcance por DEC-F-025:** RPA, asistente de consulta en lenguaje natural y voz.
 
 ## 9. Decisiones y aspectos por validar
 
@@ -379,8 +365,9 @@ La planificación ejecutable por entregables, dependencias, criterios de salida 
 10. **Eventos y certificados:** confirmar datos personales mínimos, lista de asistencia, plantilla y autorización para emitir/enviar certificados.
 11. **Sistema “ANSI”:** confirmar nombre oficial, propietario, datos, autorización y si existe una interfaz/informe; no integrarlo hasta entonces.
 12. **Archivos/CPD:** confirmar proveedor, formatos, tamaño, retención y obtener muestras autorizadas de informes antes de desarrollar importadores.
-13. **Alertas, RPA y asistente:** especificar reglas, destinatarios, procesos autorizados, datos y supervisión humana.
-14. **Calidad de producción:** fijar objetivos cuantitativos de rendimiento, disponibilidad, recuperación y evaluación ML antes de usarlos como aceptación.
+13. **Analítica predictiva:** definir datos, evaluación temporal, incertidumbre, factores explicativos y supresión de resultados insuficientemente confiables.
+14. **Dashboard:** validar métricas, permisos por rol y fuentes institucionales; el contenido propuesto es agregado y consultivo.
+15. **Calidad de producción:** fijar objetivos cuantitativos de rendimiento, disponibilidad, recuperación y evaluación predictiva antes de usarlos como aceptación.
 
 ### Aclaraciones registradas
 

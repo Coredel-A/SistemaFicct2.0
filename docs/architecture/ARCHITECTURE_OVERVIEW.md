@@ -1,8 +1,10 @@
 # ARCHITECTURE_OVERVIEW.md
 # Visión General de la Arquitectura Objetivo del Sistema (Modelo C4)
 
+> **Alcance actualizado el 2026-12-13:** este borrador arquitectónico antecede a DEC-F-025. RPA, asistente de consulta y voz mencionados en sus diagramas/descripciones están retirados y no deben implementarse. El alcance vigente de analítica/predicción y dashboard se define en DEC-F-025, la especificación consolidada y el roadmap.
+
 ## 1. Propósito y Principios de Diseño
-Este documento describe la arquitectura objetivo del **Sistema Web de Gestión Administrativa con OCR, Alertas Predictivas, RPA y Asistente Inteligente para la Dirección de Carrera de Ingeniería en Sistemas (FICCT - UAGRM)** mediante el enfoque del **Modelo C4** (Contexto, Contenedores, Componentes). Todos estos componentes forman parte del alcance del sistema; el orden de construcción o despliegue no los excluye de la arquitectura.
+Este documento describe una propuesta de arquitectura para el **Sistema Web de Gestión Administrativa de la Dirección de Carrera de Ingeniería en Sistemas (FICCT - UAGRM)** mediante el enfoque del **Modelo C4** (Contexto, Contenedores, Componentes). Sus decisiones quedan subordinadas al SDD y a los ADR aceptados.
 
 ---
 

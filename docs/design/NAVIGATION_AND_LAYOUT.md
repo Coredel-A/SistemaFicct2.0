@@ -31,6 +31,7 @@ La identidad visual, los componentes y los patrones están en [FRONTEND_UI_UX_ST
 | Grupo | Secciones |
 |---|---|
 | (sin título) | Inicio |
+| Seguimiento | Tablero, Alertas, Reportes |
 | Gestión administrativa | Correspondencia, Solicitudes |
 | Planificación académica | Malla curricular, Oferta académica, Mesas y cursos |
 | Personal docente | Docentes, Cobertura docente, Postulantes |
@@ -46,7 +47,7 @@ Una sección nueva se agrega al grupo que le corresponde al implementarse su mó
 
 **Ruta de la pantalla (vigente desde el 2026-12-11, ADR-014):** cada pantalla de un registro o formulario muestra sobre su título la ruta «Sección › Registro» (`EncabezadoPagina`), que sustituye a los botones «Volver» dispersos. El enlace a la sección devuelve la lista con los filtros y la página que tenía.
 
-**Previsto:** el aviso de alertas se incorpora con el Incremento 7; los criterios de prioridad están pendientes.
+**Alertas (Incremento 7):** las pendientes se cuentan en Inicio y se atienden en su sección; la barra superior no las muestra. Los criterios de prioridad siguen pendientes.
 
 ### 3.1. Direcciones
 
@@ -61,6 +62,9 @@ Una sección nueva se agrega al grupo que le corresponde al implementarse su mó
 | Docentes | `/docentes`, `/nuevo`, `/:id` |
 | Cobertura docente | `/cobertura` (`?estado=`), `/nueva`, `/:id` |
 | Postulantes | `/postulantes`, `/nueva`, `/:id`, `/:id/postulaciones/:pid` |
+| Tablero | `/tablero` (filtros en la dirección) |
+| Alertas | `/alertas` (`?estado=`, `?regla=`) |
+| Reportes | `/reportes/:area` (filtros en la dirección) |
 | Cuentas | `/cuentas` |
 
 Una dirección de una sección sin permiso muestra «Esta página no está disponible»; la API rechaza igualmente la operación. Al cambiar de pantalla el foco pasa al título. Salir de un formulario con cambios sin registrar, por la barra lateral, la ruta, «atrás» o al cerrar la pestaña, pide confirmación.

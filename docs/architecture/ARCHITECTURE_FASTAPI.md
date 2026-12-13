@@ -1,8 +1,10 @@
 # ARCHITECTURE_FASTAPI.md
 # Arquitectura Objetivo y Estándares Técnicos de Servicios Especializados (`ai-worker-api`)
 
+> **Alcance actualizado el 2026-12-13:** propuesta previa a DEC-F-025. Las secciones de RPA, asistente y voz están retiradas y no autorizan implementación. Solo considerar los componentes OCR/analítica que sigan vigentes en ADRs y en la especificación consolidada.
+
 ## 1. Propósito y Filosofía del Componente
-El componente `ai-worker-api` es el **servicio especializado de OCR, analítica, automatización y asistencia** del *Sistema Web de Gestión Administrativa para la Dirección de Carrera de Ingeniería en Sistemas (FICCT - UAGRM)*. OCR, análisis predictivo, RPA y asistente forman parte de la arquitectura objetivo del sistema; no se consideran funciones excluidas o descartadas.
+El componente `ai-worker-api` se propone como servicio especializado de OCR y analítica del *Sistema Web de Gestión Administrativa para la Dirección de Carrera de Ingeniería en Sistemas (FICCT - UAGRM)*. Su alcance efectivo depende de ADRs aceptados y DEC-F-025.
 
 ### Responsabilidades Exclusivas:
 1. **Visión Artificial y OCR:** Preprocesamiento de imágenes de documentos institucionales mediante OpenCV y extracción de texto con Tesseract OCR en español (`spa`).

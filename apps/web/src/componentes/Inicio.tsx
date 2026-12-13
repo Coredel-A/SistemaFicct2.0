@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import { obtenerAlertas } from '../api/alertas.ts';
 import { tienePermiso, type Sesion } from '../api/autenticacion.ts';
 import { ErrorApi } from '../api/cliente.ts';
 import { listarCoberturas } from '../api/cobertura.ts';
@@ -31,6 +32,8 @@ interface Props {
 export default function Inicio({ sesion, onSesionTerminada }: Readonly<Props>) {
   const correspondencia = tienePermiso(sesion, 'CONSULTAR_CORRESPONDENCIA');
   const cobertura = tienePermiso(sesion, 'CONSULTAR_COBERTURA');
+  const alertas = tienePermiso(sesion, 'CONSULTAR_ALERTAS');
+  const [pendientes, setPendientes] = useState<number>();
   const [sinRespuesta, setSinRespuesta] = useState<number>();
   const [porCubrir, setPorCubrir] = useState<number>();
   const [vencidos, setVencidos] = useState<number>();
@@ -42,6 +45,13 @@ export default function Inicio({ sesion, onSesionTerminada }: Readonly<Props>) {
     const ignorar = (e: unknown) => {
       if (vigente && e instanceof ErrorApi && e.esSesionTerminada) onSesionTerminada(e);
     };
+    if (alertas) {
+      obtenerAlertas()
+        .then(
+          (r) => vigente && setPendientes(r.alertas.filter((a) => a.estado === 'PENDIENTE').length),
+        )
+        .catch(ignorar);
+    }
     if (correspondencia) {
       buscarCorrespondencia({ soloSinRespuesta: true, pagina: 0, tamano: 1 })
         .then((p) => vigente && setSinRespuesta(p.total))
@@ -55,9 +65,9 @@ export default function Inicio({ sesion, onSesionTerminada }: Readonly<Props>) {
     return () => {
       vigente = false;
     };
-  }, [correspondencia, cobertura, onSesionTerminada]);
+  }, [alertas, correspondencia, cobertura, onSesionTerminada]);
 
-  const hayIndicadores = correspondencia || cobertura;
+  const hayIndicadores = alertas || correspondencia || cobertura;
 
   return (
     <div className="seccion">
@@ -70,6 +80,15 @@ export default function Inicio({ sesion, onSesionTerminada }: Readonly<Props>) {
       {hayIndicadores ? (
         <>
           <ul className="indicadores" aria-label="Pendientes">
+            {alertas && (
+              <Indicador
+                icono="alerta"
+                valor={pendientes ?? '…'}
+                titulo="Alertas por atender"
+                tono={pendientes ? 'aviso' : undefined}
+                ruta="/alertas"
+              />
+            )}
             {correspondencia && (
               <Indicador
                 icono="alerta"

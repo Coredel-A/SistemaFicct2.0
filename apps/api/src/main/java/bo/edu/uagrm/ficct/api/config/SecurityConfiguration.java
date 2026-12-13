@@ -268,6 +268,18 @@ public class SecurityConfiguration {
                     "/api/ocr/procesamientos/*/correcciones",
                     "/api/ocr/procesamientos/*/validacion")
                 .hasAuthority(Permiso.REVISAR_OCR.autoridad())
+                // Incremento 7 (FEAT-ANA-001): alertas, reportes y tablero. El permiso sobre cada
+                // fuente lo comprueban además los servicios.
+                .requestMatchers(HttpMethod.GET, "/api/alertas")
+                .hasAuthority(Permiso.CONSULTAR_ALERTAS.autoridad())
+                .requestMatchers(HttpMethod.POST, "/api/alertas/atenciones")
+                .hasAuthority(Permiso.ATENDER_ALERTAS.autoridad())
+                .requestMatchers(HttpMethod.GET, "/api/reportes/estimaciones")
+                .hasAuthority(Permiso.CONSULTAR_ESTIMACIONES.autoridad())
+                .requestMatchers(HttpMethod.GET, "/api/reportes/*/csv")
+                .hasAuthority(Permiso.EXPORTAR_REPORTES.autoridad())
+                .requestMatchers(HttpMethod.GET, "/api/reportes/*")
+                .hasAuthority(Permiso.CONSULTAR_REPORTES.autoridad())
                 .anyRequest()
                 .denyAll())
         .csrf(csrf -> csrf.spa())

@@ -115,6 +115,16 @@ public final class MatrizPermisos {
             Permiso.DAR_VISTO_BUENO_PASANTIAS));
     director.addAll(memoria);
     director.addAll(documentos);
+    // Incremento 7 (FEAT-ANA-001, provisional): CU-28 y CU-30 son de los tres perfiles; CU-29, del
+    // Director y Coordinación. Los servicios exigen además el permiso sobre cada fuente.
+    Set<Permiso> seguimiento =
+        EnumSet.of(
+            Permiso.CONSULTAR_ALERTAS,
+            Permiso.ATENDER_ALERTAS,
+            Permiso.CONSULTAR_REPORTES,
+            Permiso.EXPORTAR_REPORTES);
+    director.addAll(seguimiento);
+    director.add(Permiso.CONSULTAR_ESTIMACIONES);
     MATRIZ.put(Perfil.DIRECTOR, Set.copyOf(director));
 
     EnumSet<Permiso> coordinacion =
@@ -129,6 +139,8 @@ public final class MatrizPermisos {
     coordinacion.add(Permiso.CONSULTAR_POA);
     coordinacion.addAll(memoria);
     coordinacion.addAll(documentos);
+    coordinacion.addAll(seguimiento);
+    coordinacion.add(Permiso.CONSULTAR_ESTIMACIONES);
     MATRIZ.put(Perfil.COORDINACION, Set.copyOf(coordinacion));
 
     EnumSet<Permiso> secretaria = EnumSet.of(Permiso.CONSULTAR_SESION_PROPIA);
@@ -140,6 +152,7 @@ public final class MatrizPermisos {
     secretaria.add(Permiso.CONSULTAR_POA);
     secretaria.addAll(memoria);
     secretaria.addAll(documentos);
+    secretaria.addAll(seguimiento);
     MATRIZ.put(Perfil.SECRETARIA, Set.copyOf(secretaria));
   }
 

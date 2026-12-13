@@ -21,7 +21,7 @@ Este documento separa las aclaraciones confirmadas de los parámetros provisiona
 | Modalidad virtual | Hay conflicto de alcance sobre si Sistemas administra oferta virtual. Mantener modalidad extensible, pero no activar flujo virtual de Sistemas en V1 hasta resolver DEC-F-010. |
 | Calendarios | Fechas y ampliaciones se basan en comunicaciones/resoluciones autorizadas; conservar vigencia y evidencia. |
 | Estados | Empezar simple y por proceso, conservar historial y centralizar códigos/etiquetas para cambios futuros; sin máquina universal ni motor de workflows en V1. |
-| Decisiones humanas | OCR, importación, predicción, asistente y RPA apoyan al personal; no aprueban trámites ni cambian cupos por sí solos. |
+| Decisiones humanas | OCR, importación y analítica predictiva apoyan al personal; no aprueban trámites ni cambian cupos por sí solos. RPA, asistente y voz están fuera del alcance por DEC-F-025. |
 | Permisos y estados | Hay una matriz inicial propuesta y revisable en `05_USER_ROLES_AND_PERMISSIONS.md`: el Director administra cuentas y configuración crítica; Coordinación mantiene capacidad operativa amplia; Secretaría/Auxiliar registra, consulta, da seguimiento y reporta según autorización. Validar por operación antes de producción. No hay máquina universal de estados aprobada. |
 
 ## 2. Reglas técnicas propuestas, sujetas a validación

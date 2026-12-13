@@ -1,6 +1,8 @@
 # 02_API_CONTRACTS.md
 # Contratos de API RESTful y Comunicación Inter-Servicios (borrador)
 
+> **Nota de vigencia (2026-12-13):** este borrador contiene propuestas históricas de API para RPA, asistente de consulta y voz. Esas capacidades quedan fuera del alcance por DEC-F-025; no implementar sus endpoints. La especificación consolidada y los ADR aceptados prevalecen.
+
 ## 1. Propósito, vigencia y reglas de comunicación
 
 Este contrato es una propuesta inicial, no una API aprobada. Las rutas, payloads, roles autorizados, estados, proveedor de archivos y mecanismos de autenticación interna deben validarse antes de implementarse. La referencia funcional está en [ESPECIFICACION_CONSOLIDADA_SISTEMA.md](./ESPECIFICACION_CONSOLIDADA_SISTEMA.md); no se presupone que los endpoints de este documento hayan sido confirmados por el cliente.

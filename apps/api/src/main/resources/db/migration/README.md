@@ -21,6 +21,7 @@ Convención de Flyway: `V<n>__<descripcion_en_snake_case>.sql` (por ejemplo `V1_
 - V20 (el documento que autoriza las fechas de una temporada se adjunta y es opcional; no destructiva, conserva lo escrito antes) corresponde al Incremento 3.
 - V21 (borradores de la malla, y área y mención opcionales de cada materia; no destructiva) corresponde al Incremento 4, etapa MOD-08. Un borrador registrado o descartado no cambia ni se borra.
 - V22 (documentos digital y firmado del POA, partidas de gasto, y código, indicador y responsable opcionales de cada actividad; no destructiva, conserva como firmados los PDF ya registrados) corresponde al Incremento 5, MOD-11.
+- V23 (constancias de atención de alertas, de solo inserción; solo añade una tabla, porque las alertas se calculan al consultarlas) corresponde al Incremento 7, MOD-15.
 - Las migraciones no deben ser destructivas: los registros existentes deben seguir consultables.
 - Una migración publicada no se edita; los cambios se hacen con una migración nueva.
 - No incluir datos personales reales ni credenciales en migraciones.

@@ -91,10 +91,16 @@ Base provisional de desarrollo, no política institucional definitiva. La matriz
 | Adjuntar el CV al registrar la postulación, ver sus metadatos y descargar el CV completo (Incremento 5, MOD-10; DEC-F-014) | Sí | No (403) | No (403) |
 | Modificar o borrar convocatorias, postulaciones o CV; seleccionar postulantes o darlos de alta como docentes | No existe la operación; la base de datos rechaza modificar o borrar | Igual | Igual |
 | Registrar la determinación de las autoridades; anular solicitudes (Incremento 3) | Sí | No (403) | No (403) |
+| Consultar alertas operativas, según el permiso de consulta de cada fuente (Incremento 7, MOD-15; 2026-12-13) | Sí | Sí | Sí |
+| Registrar la atención de una alerta (Incremento 7, MOD-15) | Sí | Sí | Solo las de correspondencia |
+| Consultar el tablero y los reportes, y exportarlos en CSV (Incremento 7, MOD-16) | Sí | Sí, sin montos del POA | Sí, sin montos del POA |
+| Consultar por qué no hay estimaciones de demanda (Incremento 7; DEC-T-006 pendiente) | Sí | Sí | No (403) |
 | Editar la situación de una solicitud | No existe la operación; se deduce de lo registrado | Igual | Igual |
 | Borrar solicitudes, historial, versiones de requisitos, parámetros o cupos | No existe la operación; la base de datos lo rechaza | Igual | Igual |
 
 Las filas del Incremento 2 aplican la fila "Correspondencia y documentos" de la §3 (permisos `CONSULTAR_CORRESPONDENCIA` y `REGISTRAR_CORRESPONDENCIA`). La parte "modificar" de esa fila se aplica como `CORREGIR_CORRESPONDENCIA` (base provisional de FEAT-CORR-001: se conserva el valor anterior, el motivo, el actor y la fecha). La matriz no menciona anular, por lo que `ANULAR_CORRESPONDENCIA` no se asigna a ningún perfil.
+
+Las filas del Incremento 7 son provisionales (DEC-F-011) y aplican «Búsqueda, reportes y exportación». El acceso de Secretaría al POA sin montos sigue la validación del 2026-12-11 del registro de decisiones, que discrepa de la fila «POA» de la §3. Ver [FEAT-ANA-001](./modules/FEAT_ANA_001_ALERTAS_REPORTES_Y_TABLERO.md).
 
 Las filas del Incremento 3 aplican "Trámites y casos especiales" (registrar recepción, documentos, observaciones y seguimiento para los tres perfiles; "gestionar y revisar casos" para Director y Coordinación) y "Parámetros críticos y catálogos globales" (administra el Director; los demás consultan). Que los tres perfiles corrijan y solo el Director anule es provisional (2026-12-12). Ver [FEAT-SOL-001](./modules/FEAT_SOL_001_SOLICITUDES_Y_CASOS_ESPECIALES.md).
 

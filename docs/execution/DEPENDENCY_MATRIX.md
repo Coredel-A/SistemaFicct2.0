@@ -19,10 +19,10 @@ Esta matriz orienta el orden de integración del plan de [IMPLEMENTATION_ROADMAP
 | MOD-10 Postulantes docentes | MOD-01, MOD-03, permiso reforzado de CV y campañas definidas | Convocatorias y postulaciones manuales con confidencialidad; conversión a MOD-09 solo tras confirmación institucional |
 | MOD-11 POA + MOD-12 Memoria institucional | MOD-01, MOD-03 y definición de campos mínimos | Comparaciones, historial y reportes institucionales |
 | MOD-13 OCR/importación | MOD-03, contrato de archivos, muestras autorizadas por formato | Texto y datos candidatos sujetos a revisión |
-| MOD-14 Búsqueda/asistente | Índices de datos autorizados; para documentos, MOD-13 validado | Búsqueda y asistente con referencias a fuentes |
-| MOD-15 Alertas | Fuentes de fechas/estados de MOD-02, MOD-04, MOD-05, MOD-06 | Avisos internos explicables y registro de atención |
-| MOD-16 Reportes/analítica | Datos consistentes de módulos operativos y permisos de exportación | Estadísticas descriptivas; predictivo solo tras evaluación |
-| MOD-17 RPA | Proceso manual estable, autorización, datos fuente y reglas de idempotencia | Automatización supervisada específica por tarea |
+| MOD-14 Búsqueda documental/estructurada | Índices de datos autorizados; para documentos, MOD-13 validado | Búsqueda de fuentes y texto OCR validado, respetando permisos |
+| MOD-15 Alertas operativas/predictivas | Fechas/estados de MOD-02, MOD-04, MOD-05, MOD-06; para señales predictivas, MOD-16 y datos/evaluación adecuados | Avisos internos explicables y registro de atención humana |
+| MOD-16 Reportes, dashboard y analítica | Datos consistentes/autorizados de módulos operativos y permisos de exportación; evaluación temporal para predicción | Estadísticas descriptivas, dashboard agregado y alertas/estimaciones predictivas consultivas |
+| MOD-17 RPA | Retirado del alcance por DEC-F-025; no tiene dependencias activas | No implementar; conservar ID solo para trazabilidad |
 
 ## 3. Dependencias transversales
 
@@ -32,7 +32,7 @@ Esta matriz orienta el orden de integración del plan de [IMPLEMENTATION_ROADMAP
 | Auditoría e historial | RNF-06, RNF-07 y ADR-003; eventos y retención por especificar |
 | Archivos y acceso | Abstracción y almacenamiento fuera de DB en volumen local definidos por ADR-012; formatos/límites iniciales y retención/respaldo según DEC-T-002 |
 | Estados por proceso | DEC-F-022; sin máquina universal ni editor de workflows en V1 |
-| Trabajos largos y errores | DEC-T-003; elegir mecanismo cuando existan casos de carga/operación |
+| Trabajos largos y errores | MOD-13 OCR/importación y MOD-16 reportes/analítica cuando excedan una consulta interactiva; DEC-T-003 |
 | Integración externa | DEC-F-021 y autorización; sistema “ANSI” no identificado |
 
 ## 4. Reglas de precedencia
@@ -44,6 +44,6 @@ Esta matriz orienta el orden de integración del plan de [IMPLEMENTATION_ROADMAP
 - MOD-06 depende de MOD-08, MOD-09 y del calendario oficial. Las advertencias de choque de horario/capacidad son consultivas.
 - MOD-07 puede reutilizar materias de MOD-08 y datos de MOD-06/MOD-09 para preparar una mesa examinadora, pero no determina elegibilidad ni registra la inscripción de estudiantes; confirmar esos extremos con Dirección/CPD.
 - El directorio interno de estudiantes es una dependencia futura para enlazar solicitudes de MOD-04/MOD-05; definirlo después de cerrar Incremento 3 sin reescribir ahora sus registros ni formularios.
-- El fallo de OCR/importación/analítica/RPA/asistente no bloquea la operación manual.
+- El fallo de OCR/importación/analítica no bloquea la operación manual. RPA, asistente y voz están fuera del alcance por DEC-F-025.
 - Un módulo no consume datos sensibles de otro sin permiso explícito y verificado en backend.
 - La precedencia no convierte una función de fase posterior en descartada del alcance objetivo.

@@ -4610,3 +4610,175 @@ td .etiqueta + .etiqueta,
   border: 1px solid var(--borde);
   border-radius: var(--radio-pequeno);
 }
+
+/* ---------- Tablero, reportes y alertas ---------- */
+
+.filtro-fechas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-2) var(--esp-4);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.filtro-fechas legend {
+  padding: 0;
+  font-size: var(--letra-s);
+  color: var(--texto-suave);
+}
+
+.tablero {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: var(--esp-4);
+}
+
+.area {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+}
+
+.area--ancha {
+  grid-column: 1 / -1;
+}
+
+.area--ancha .cifras {
+  max-width: 34rem;
+}
+
+.area h2 {
+  font-size: var(--letra-l);
+}
+
+.area h3 {
+  margin: 0;
+  font-size: var(--letra-base);
+}
+
+.area__grafico {
+  margin-top: var(--esp-4);
+}
+
+.cifras {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: var(--esp-4);
+  margin: var(--esp-3) 0 0;
+}
+
+.cifras dt {
+  font-size: var(--letra-m);
+  color: var(--texto-suave);
+}
+
+.cifras dd {
+  margin: 0;
+}
+
+.cifras dt + dd {
+  font-size: var(--letra-xl);
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--azul-marino);
+}
+
+/* Un monto no se parte en dos líneas. */
+.cifras dt + .cifras__monto {
+  font-size: var(--letra-l);
+  white-space: nowrap;
+}
+
+.cifras dt + .cifras__ausente {
+  font-size: var(--letra-base);
+  font-weight: 400;
+  color: var(--texto-suave);
+}
+
+/* Al pie de cada tarjeta, a la misma altura que en la de al lado. */
+.origen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-1) var(--esp-4);
+  margin: auto 0 0;
+  padding-top: var(--esp-4);
+  font-size: var(--letra-s);
+  color: var(--texto-suave);
+}
+
+.origen div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--esp-1);
+}
+
+.origen dt::after {
+  content: ':';
+}
+
+.origen dd {
+  margin: 0;
+  color: var(--texto);
+}
+
+.area__reglas {
+  display: grid;
+  gap: var(--esp-2);
+  max-width: 34rem;
+  margin: var(--esp-4) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.area__reglas li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--esp-4);
+  padding-bottom: var(--esp-2);
+  border-bottom: 1px solid var(--borde);
+}
+
+.reporte {
+  display: grid;
+  gap: var(--esp-4);
+  min-width: 0;
+}
+
+.reporte > * {
+  min-width: 0;
+  margin: 0;
+}
+
+.reporte__limites {
+  padding-left: var(--esp-5);
+}
+
+.alerta__factores {
+  display: grid;
+  gap: var(--esp-1);
+  margin: 0;
+  padding-left: var(--esp-5);
+}
+
+.tarjeta > h2 + .alerta__factores {
+  margin-top: var(--esp-3);
+}
+
+.estimaciones {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--esp-4);
+  margin: var(--esp-4) 0 0;
+}
+
+.estimaciones dt {
+  font-weight: 600;
+}
+
+.estimaciones dd {
+  margin: 0;
+  font-size: var(--letra-m);
+}

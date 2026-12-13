@@ -219,7 +219,8 @@ Fecha `dd/mm/aaaa`, hora de 24 horas `hh:mm`, y `—` para un dato ausente. Se u
 | POA (MOD-11) | P1, P2, P6 | El análisis entre gestiones es la entrada. Lo leído se comprueba junto al PDF. Montos solo para Dirección; sin pronósticos |
 | Memoria institucional (MOD-12) | P1, P2 | Pestañas por área; ver su ficha |
 | OCR, importación y búsqueda (MOD-13, MOD-14) | P6, P1 | Original con zoom y giro. Confianza tal como la entregue el motor: **los umbrales y colores no están aprobados** |
-| Alertas y analítica (MOD-15, MOD-16) | P7 | Consultivas. **No hay modelo, umbral ni semáforo aprobado** (DEC-T-006) |
+| Tablero y reportes (MOD-16) | P5, P1 | Cada cifra con periodo, fuente y fecha. Un dato ausente dice «Sin datos», nunca cero. Cada área carga y falla por separado |
+| Alertas y analítica (MOD-15, MOD-16) | P7 | Consultivas, de la más antigua a la más reciente. **No hay modelo, umbral ni semáforo aprobado** (DEC-T-006) |
 | RPA (MOD-17) | P1, P6 | Ejecuciones con estado y errores; nada se publica sin revisión (DEC-T-007) |
 
 Un patrón no habilita una función: el módulo se implementa cuando lo permiten el roadmap y las decisiones.

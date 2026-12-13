@@ -13,7 +13,7 @@ La fuente de RF/CU es [ESPECIFICACION_CONSOLIDADA_SISTEMA.md](../ESPECIFICACION_
 3. Las decisiones provisionales se implementan como parámetros/versiones o estados fácilmente revisables, sin bloquear/seleccionar automáticamente.
 4. Los resultados externos se conservan como externos, con origen, fecha y evidencia.
 5. Se usan estados sencillos por proceso, centralizados y con historial. No construir un editor genérico de workflows en la primera versión.
-6. OCR, importación, analítica, RPA y asistente permanecen en alcance objetivo y se incorporan después de estabilizar datos, permisos y supervisión humana.
+6. OCR/importación y analítica descriptiva/predictiva se incorporan después de estabilizar datos, permisos y supervisión humana. RPA y asistente de consulta quedan fuera del alcance por DEC-F-025.
 7. El backend aplica autorización; el frontend no es control de acceso.
 8. No usar datos personales reales en fixtures, pruebas o logs.
 9. Todo trabajo de interfaz sigue el flujo de [FRONTEND_UI_UX_STANDARDS.md](../design/FRONTEND_UI_UX_STANDARDS.md) y cierra con CA-16. Se suma a los criterios de salida de cada incremento.
@@ -151,36 +151,34 @@ La fuente de RF/CU es [ESPECIFICACION_CONSOLIDADA_SISTEMA.md](../ESPECIFICACION_
 
 **Aceptación:** original intacto; texto no validado no aparece en búsqueda oficial; fallas no bloquean la gestión manual; importación requiere confirmación humana.
 
-### Incremento 7 — alertas y reportes
+### Incremento 7 — alertas, analítica predictiva, reportes y dashboard
 
-**Módulos:** MOD-15 y MOD-16 (descriptivo primero).
+**Módulos:** MOD-15 y MOD-16.
 
 - Alertas basadas en reglas aprobadas: vencimiento individual, trámites pendientes y capacidad/topes cuando haya datos confiables.
-- Vista de motivo, registro, fecha relevante y atención humana.
+- Alertas predictivas consultivas sobre posible sobredemanda o déficit de capacidad por materia/periodo, solo si los datos históricos tienen calidad y volumen suficientes y el método supera una evaluación temporal documentada. Si no se cumplen esos requisitos, no emitir alertas predictivas ni simular certeza.
+- Cada alerta debe mostrar motivo, fuente, periodo, fecha de cálculo, factores utilizados y limitaciones; las alertas predictivas incluirán incertidumbre/cobertura de datos. El personal autorizado revisa y atiende; no se ejecutan cambios ni notificaciones externas automáticas.
 - Reportes descriptivos y exportaciones autorizadas.
+- Incorporar un dashboard interno y adaptable, con filtros por periodos/fechas pertinentes y métricas agregadas:
+  - correspondencia registrada, pendientes de respuesta y seguimientos vencidos;
+  - trámites/casos por tipo y situación registrada, solo donde haya datos consistentes y permisos;
+  - oferta académica por periodo: cantidad de grupos y capacidad planificada; no presentar capacidad como matrícula/demanda real sin una fuente autorizada de inscripciones;
+  - avance agregado de actividades del POA y eventos institucionales, mostrando solo datos autorizados; los montos del POA permanecen restringidos a Dirección;
+  - alertas operativas y predictivas pendientes de atención, con acceso al registro fuente según permisos.
+- Mostrar en cada indicador su periodo, fuente y fecha de actualización; incluir estados vacíos, datos incompletos y errores de carga sin sustituirlos por valores que parezcan reales. No exponer CV, nombres ni datos personales en agregados.
 - Definir métricas/perfiles de carga antes de fijar objetivos cuantitativos de rendimiento.
 
-**Aceptación:** alerta no realiza cambios administrativos ni envía comunicaciones externas; cada cifra de reporte tiene periodo y fuente identificables.
+**Aceptación:** alertas operativas y predictivas son revisables por usuarios autorizados y nunca cambian decisiones/datos ni notifican externamente; predicciones solo se muestran tras evaluación documentada y con limitaciones; si faltan datos suficientes, no se presenta predicción como resultado fiable; el dashboard respeta permisos backend, identifica fuente/periodo/actualización y presenta solo datos agregados permitidos; cada cifra de reporte tiene periodo y fuente identificables.
 
-### Incremento 8 — predicción, RPA y asistente
-
-**Módulos:** MOD-16 (predictivo), MOD-17 y MOD-14 (asistente).
-
-- Evaluar viabilidad y calidad de datos antes de seleccionar modelos; comparación con línea base descriptiva/reglas.
-- Mostrar incertidumbre, factores y periodo de datos; ninguna predicción cambia cupos, abre grupos o resuelve trámites.
-- Aprobar cada tarea RPA por separado; mínimo privilegio, bitácora, revisión humana e idempotencia.
-- Asistente de texto de solo lectura, con funciones autorizadas y enlace a registros fuente.
-- Voz e integración externa directa requieren decisión y evaluación de privacidad independientes.
-
-**Aceptación:** pruebas de autorización y fallas; todas las salidas automáticas son identificables y revisables; criterios de modelo documentados antes de producción.
-
-### Incremento 9 — endurecimiento y operación
+### Incremento 8 — endurecimiento y operación
 
 - Pruebas de integración y E2E de flujos priorizados.
 - Accesibilidad, seguridad, respaldo/restauración y control de retención.
 - Manuales, monitoreo, gestión de incidentes y despliegue reproducible.
 
 **Aceptación:** flujos de aceptación aprobados, restauración probada y criterios operativos acordados.
+
+**Fuera del alcance:** por instrucción del usuario del 2026-12-13, RPA, asistente de consulta en lenguaje natural y voz no se implementarán. Se conservan RF/CU históricos con estado explícito de fuera de alcance, sin trabajo de producto ni infraestructura para esas funciones.
 
 ## 5. Orden sugerido para el backlog inicial
 
@@ -190,7 +188,7 @@ La fuente de RF/CU es [ESPECIFICACION_CONSOLIDADA_SISTEMA.md](../ESPECIFICACION_
 4. Convertir FEAT-CORR-001 en ficha lista: campos, permisos, estados, archivos y alertas.
 5. Implementar un recorrido de correspondencia completo (crear, adjuntar, hacer seguimiento y registrar respuesta).
 6. Validar ese recorrido con los tres actores antes de expandir a trámites o planificación.
-7. Continuar con incrementos 3–9 usando criterios de salida; mantener decisiones abiertas en el registro.
+7. Continuar con incrementos 3–8 usando criterios de salida; mantener decisiones abiertas en el registro.
 
 ### Adecuación de las pantallas existentes
 

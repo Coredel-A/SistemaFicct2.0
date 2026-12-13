@@ -42,9 +42,9 @@ La mención de un actor en esta tabla no resuelve por sí sola el permiso final.
 | CU-28 | Consultar alertas y registrar su atención | Los tres actores según permisos | Primera versión |
 | CU-29 | Consultar análisis predictivo de cupos y sus factores explicativos | Director, Coordinador/a | Posterior |
 | CU-30 | Generar, revisar y exportar reportes | Los tres actores según permisos | Primera versión |
-| CU-31 | Ejecutar y consultar una consolidación o generación automatizada | Director o usuario expresamente autorizado | Posterior |
-| CU-32 | Revisar resultado, gestionar incidencia y reintentar una ejecución automatizada | Director o usuario expresamente autorizado | Posterior |
-| CU-33 | Consultar registros mediante asistente de texto | Los tres actores según permisos | Posterior |
+| CU-31 | Retirado del alcance por DEC-F-025: ejecutar y consultar una consolidación/generación RPA; ID conservado para trazabilidad histórica | — | Fuera del alcance |
+| CU-32 | Retirado del alcance por DEC-F-025: revisar y reintentar una ejecución RPA; ID conservado para trazabilidad histórica | — | Fuera del alcance |
+| CU-33 | Retirado del alcance por DEC-F-025: consultar registros mediante asistente; ID conservado para trazabilidad histórica | — | Fuera del alcance |
 | CU-34 | Registrar y consultar resultados recibidos del campus u otra unidad externa | Auxiliar/Secretario/a, Coordinador/a, Director según permisos | Primera versión |
 
 ## 3. Detalle de flujos

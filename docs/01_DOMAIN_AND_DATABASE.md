@@ -1,6 +1,8 @@
 # 01_DOMAIN_AND_DATABASE.md
 # Modelo de Dominio y Esquema de Base de Datos (borrador)
 
+> **Nota de vigencia (2026-12-13):** este borrador contiene propuestas históricas de RPA, asistente de consulta y voz. Esas capacidades quedan fuera del alcance por DEC-F-025; no implementar sus tablas/modelos. La especificación consolidada y los ADR aceptados prevalecen.
+
 ## 1. Propósito y Convenciones Generales
 Este documento propone un modelo conceptual relacional para PostgreSQL. **No es un esquema aprobado ni debe convertirse directamente en migraciones**: antes se deben validar los flujos, permisos, campos, estados y retención de datos con la [especificación consolidada](./ESPECIFICACION_CONSOLIDADA_SISTEMA.md). La versión exacta de PostgreSQL, las herramientas de migración y la forma en que el servicio de inteligencia accede a los datos siguen sujetas a decisión.
 

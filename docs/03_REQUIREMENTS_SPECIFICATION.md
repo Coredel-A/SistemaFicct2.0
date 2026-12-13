@@ -20,7 +20,7 @@ Cada ficha de implementación debe identificar los RF/CU que cubre. No crear IDs
 
 Los requisitos pueden contener aspectos confirmados, provisionales y pendientes. El estado de una regla funcional se consulta en [DECISION_REGISTER.md](./decisions/DECISION_REGISTER.md). Un requisito que dependa de una decisión `Pendiente` no está listo para implementarse como comportamiento definitivo.
 
-Las capacidades de OCR, importación asistida, analítica predictiva, RPA y asistente siguen en el alcance objetivo. Su priorización por incrementos no significa que estén excluidas. Las salidas inteligentes deben ser revisables y no sustituir decisiones administrativas.
+OCR e importación asistida permanecen en el alcance objetivo del Incremento 6. La analítica y alertas predictivas y el dashboard se planifican en el Incremento 7, condicionados a datos, permisos y evaluación suficientes. RPA, asistente de consulta y voz están fuera del alcance por DEC-F-025; RF/CU asociados se conservan solo para trazabilidad histórica. Las salidas analíticas siguen siendo consultivas y no sustituyen decisiones administrativas.
 
 ## 4. Criterios de calidad y verificación
 

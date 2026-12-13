@@ -219,7 +219,31 @@ public enum Permiso {
    * Incluir el texto validado de los documentos en la búsqueda de correspondencia (MOD-14; CU-26,
    * RF-27). Sin él, la búsqueda solo usa los datos del oficio.
    */
-  BUSCAR_DOCUMENTOS;
+  BUSCAR_DOCUMENTOS,
+
+  /**
+   * Consultar las alertas operativas (Incremento 7, MOD-15; CU-28). Cada regla exige además
+   * consultar su fuente.
+   */
+  CONSULTAR_ALERTAS,
+
+  /** Anotar la atención de una alerta; exige además poder operar el registro de origen. */
+  ATENDER_ALERTAS,
+
+  /**
+   * Consultar el tablero y los reportes agregados (MOD-16; RF-33, CU-30). Cada área exige además
+   * consultar su fuente, y los montos del POA, {@link #VER_MONTOS_POA}.
+   */
+  CONSULTAR_REPORTES,
+
+  /** Exportar los reportes que se pueden consultar. Queda auditado. */
+  EXPORTAR_REPORTES,
+
+  /**
+   * Consultar el estado de las estimaciones de demanda (CU-29: Director y Coordinación). Hoy solo
+   * informa por qué no las hay (DEC-T-006).
+   */
+  CONSULTAR_ESTIMACIONES;
 
   /** Autoridad de Spring Security asociada (por ejemplo, {@code PERM_ADMINISTRAR_CUENTAS}). */
   public String autoridad() {

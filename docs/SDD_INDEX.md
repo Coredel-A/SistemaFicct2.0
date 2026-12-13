@@ -22,12 +22,14 @@ Este índice define qué documentos debe seguir una persona o agente de IA y có
 |---|---|
 | `ESPECIFICACION_CONSOLIDADA_SISTEMA.md` | Fuente funcional; contiene el catálogo canónico de RF, RNF y CU, el alcance y las preguntas abiertas. Las bases de correspondencia documentadas como provisionales no sustituyen la validación institucional. |
 | `decisions/DECISION_REGISTER.md` | Registro de decisiones de negocio y técnicas, con estado, fuente, responsable y efecto. Las referencias externas sirven como comparación, no como aprobación normativa para UAGRM. |
-| `MODULE_CATALOG.md` | Mapa propuesto de 17 módulos, capacidades transversales, trazabilidad y puntos de validación. |
+| `MODULE_CATALOG.md` | Mapa propuesto de módulos, capacidades transversales, trazabilidad y puntos de validación; MOD-17/RPA está retirado del alcance por DEC-F-025. |
 | `modules/FEAT_CORR_001_REGISTRO_Y_SEGUIMIENTO.md` | Ficha de correspondencia con base operativa provisional autorizada para desarrollo, referencias comparativas y validaciones institucionales aún pendientes; no es una política aprobada por UAGRM. |
 | `modules/FEAT_SOL_001_SOLICITUDES_Y_CASOS_ESPECIALES.md` | Ficha del Incremento 3 (MOD-04/MOD-05), v0.3: temporadas de recepción y alcance implementado en desarrollo, interfaz, cinco reglas provisionales y pendientes; no es política aprobada. |
 | `modules/FEAT_ACAD_001_MALLA_Y_OFERTA_ACADEMICA.md` | Alcance del Incremento 4: malla curricular versionada, directorio docente, oferta por periodo, vista horaria y propuesta revisable para programación/lista de mesa examinadora; ejemplos solo orientativos y decisiones pendientes identificadas. |
 | `modules/FEAT_POST_001_CONVOCATORIAS_Y_POSTULANTES.md` | Primer recorrido del Incremento 5 (MOD-10): convocatorias, postulaciones y CV PDF solo para Dirección, separados del directorio docente; decisiones pendientes identificadas. No es política aprobada. |
 | `modules/FEAT_DOC_001_OCR_Y_BUSQUEDA_DOCUMENTAL.md` | Primer recorrido del Incremento 6 (MOD-13/MOD-14): OCR local de adjuntos de correspondencia, revisión humana y búsqueda de texto validado; importador del CPD bloqueado por falta de muestras autorizadas. No es política aprobada. |
+| `modules/FEAT_ANA_001_ALERTAS_REPORTES_Y_TABLERO.md` | Ficha del Incremento 7 (MOD-15/MOD-16): reglas de alerta, reportes, tablero, permisos provisionales e interfaz; estimaciones de demanda bloqueadas por DEC-T-006. No es política aprobada. |
+| `ai/EVALUACION_DATOS_PREDICCION.md` | Inventario y evaluación de los datos para predecir demanda (2026-12-13): no hay datos suficientes ni evaluación temporal posible. |
 | `modules/MOD_01` a `MOD_07` | Fichas técnicas heredadas con referencias RF/CU y detalles candidatos que no siempre coinciden con el catálogo canónico. No usarlas como contratos hasta armonizarlas. Sus secciones de frontend (`web-client`) son solo antecedentes. |
 | `03_REQUIREMENTS_SPECIFICATION.md` | Índice SRS y trazabilidad; no mantiene un segundo catálogo independiente. |
 | `06_USE_CASES_AND_WORKFLOWS.md` | Casos CU con los mismos IDs y nombres canónicos; diagramas solo ilustrativos salvo que estén validados. |
@@ -38,11 +40,12 @@ Este índice define qué documentos debe seguir una persona o agente de IA y có
 | `execution/DEPENDENCY_MATRIX.md` | Dependencias funcionales orientativas para ordenar la integración. |
 | `execution/ACCEPTANCE_CRITERIA.md` | Criterios iniciales; los derivados de la reunión requieren validación formal antes de producción. |
 | `execution/IMPLEMENTATION_TRACKER.md` | Estado y backlog actual; actualizar al completar una tarea real. |
+| `decisions/DECISION_REGISTER.md` — DEC-F-025 | Cambio de alcance del 2026-12-13: Incremento 7 incluye dashboard y analítica/alertas predictivas; RPA, asistente y voz quedan fuera. |
 | `design/FRONTEND_UI_UX_STANDARDS.md` | **Vigente y obligatorio para el frontend:** flujo de trabajo, identidad visual, componentes, patrones y lista de revisión visual (CA-16). |
 | `design/NAVIGATION_AND_LAYOUT.md` | Vigente: estructura general y barra lateral. |
 | `design/UI_UX_GUIDELINES.md`, `design/COMPONENTS_AND_DESIGN_SYSTEM.md` | Sustituidos por los estándares de interfaz; solo remiten a ellos. |
 | `architecture/ARCHITECTURE_REACT_TS.md` | Vigente: arquitectura real de `apps/web` (ADR-014). |
-| `architecture/`, `decisions/ARCHITECTURE_DECISION_RECORDS.md` | Arquitectura objetivo y decisiones técnicas. Verificar el estado de cada decisión. |
+| `architecture/`, `decisions/ARCHITECTURE_DECISION_RECORDS.md` | Arquitectura objetivo y decisiones técnicas; los documentos arquitectónicos son propuestas subordinadas a los ADR aceptados y DEC-F-025, que retira RPA/asistente/voz. |
 | `execution/AGENT_ORCHESTRATION_GUIDE.md` | Plantilla complementaria para asignar trabajo a agentes; las instrucciones del proyecto están en `CLAUDE.md`. |
 | Copias de documentos con sufijo `_md.md` | Legados/obsoletos; no usar como instrucciones vigentes. |
 | `cat_logo_de_requisitos_y_casos_de_uso.md` | Catálogo histórico; conservar como antecedente, no usar sus IDs ni reglas. |
@@ -53,4 +56,4 @@ Cada ficha de implementación debe indicar los RF y CU canónicos que cubre, las
 
 ## Estado del repositorio
 
-Desde el 2026-12-07 existe el esqueleto del Incremento 0: `apps/api` (Spring Boot/Java 21), `apps/web` (React/TypeScript/Vite), `compose.yaml` con PostgreSQL de desarrollo y CI en `.github/workflows/ci.yml`. Las decisiones están en ADR-010 a ADR-013; versiones y comandos exactos en el [README](../README.md) raíz; resultados de validación en [IMPLEMENTATION_TRACKER.md](./execution/IMPLEMENTATION_TRACKER.md). Desde entonces se implementaron, como base provisional de desarrollo, los Incrementos 1 y 2 y el Incremento 3 (reanudado el 2026-12-12, con reglas provisionales); después, avances parciales del Incremento 4 y un primer recorrido de MOD-10 del Incremento 5, y un primer recorrido del Incremento 6 con el servicio `apps/ocr` (ADR-015) (ver el estado vigente en el tracker). Las versiones candidatas de `00_PROJECT_CONSTITUTION.md` quedan sustituidas por ADR-010.
+Desde el 2026-12-07 existe el esqueleto del Incremento 0: `apps/api` (Spring Boot/Java 21), `apps/web` (React/TypeScript/Vite), `compose.yaml` con PostgreSQL de desarrollo y CI en `.github/workflows/ci.yml`. Las decisiones están en ADR-010 a ADR-015; versiones y comandos exactos en el [README](../README.md) raíz; resultados de validación en [IMPLEMENTATION_TRACKER.md](./execution/IMPLEMENTATION_TRACKER.md). Desde entonces se implementaron, como base provisional de desarrollo, los Incrementos 1–6 en distintos estados (ver tracker). DEC-F-025 actualiza el alcance: Incremento 7 incorpora dashboard y analítica predictiva; RPA, asistente y voz ya no se implementarán.

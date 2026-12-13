@@ -13,7 +13,7 @@ Los detalles concretos de versiones, librerías, almacenamiento, autenticación,
 
 - La aplicación es interna en su alcance actual y contempla tres actores humanos: Director, Coordinación Académica y Secretaría/Auxiliar.
 - Estudiantes, docentes y unidades externas no tienen cuentas en el alcance actual; el personal interno registra sus solicitudes, documentos y respuestas.
-- OCR, importación asistida, analítica predictiva, RPA y asistente (incluida voz como capacidad objetivo) forman parte del alcance del proyecto. Su orden de construcción puede ser incremental, sin excluirlos del diseño.
+- OCR, importación asistida y analítica predictiva forman parte del alcance y se planifican incrementalmente. Por DEC-F-025 (2026-12-13), RPA, asistente de consulta y voz quedan fuera del alcance.
 - Los componentes automatizados apoyan el trabajo y no sustituyen decisiones administrativas humanas.
 - La calidad de la interfaz es un requisito: una función con pantallas solo está terminada si, además de funcionar, cumple [FRONTEND_UI_UX_STANDARDS.md](./design/FRONTEND_UI_UX_STANDARDS.md).
 - El backend es responsable de aplicar autorización y registrar las operaciones sensibles; la interfaz no constituye un control de seguridad.
@@ -24,7 +24,7 @@ Los roles, permisos detallados, tecnologías y mecanismos operativos se precisar
 
 ## 2. Arquitectura objetivo y patrón de comunicación
 
-La arquitectura objetivo contempla una aplicación web interna, un backend transaccional, persistencia relacional PostgreSQL y servicios especializados para OCR, importación asistida, analítica, RPA y asistente. React/TypeScript, Spring Boot/Java y Python/FastAPI son tecnologías de referencia; versiones, despliegue y dependencias concretas se confirmarán en ADRs.
+La arquitectura objetivo contempla una aplicación web interna, un backend transaccional, persistencia relacional PostgreSQL y servicios especializados para OCR/importación y analítica. RPA y asistente no forman parte del diseño objetivo vigente. React/TypeScript, Spring Boot/Java y Python/FastAPI son tecnologías de referencia; versiones, despliegue y dependencias concretas se confirman en ADRs.
 
 ### Frontera de comunicación (principio)
 * **`web-client` utiliza `core-api`** para las operaciones de negocio; el mecanismo de sesión y autenticación se definirá en seguridad.
@@ -74,17 +74,15 @@ La arquitectura objetivo contempla una aplicación web interna, un backend trans
       ├── documental/  (Correspondencia, Documentos Digitales, Expedientes, Trámites/StateMachine)
       ├── academico/   (Periodos, Materias, Grupos, Cupos, Migración Planes, Carga Docente)
       ├── institucional/(Titulados, Investigaciones, POA, Eventos)
-      ├── inteligencia/(Orquestación OCR, Búsqueda Avanzada/Semántica, Asistente)
+      ├── inteligencia/(Orquestación OCR y búsqueda autorizada)
       ├── analitica/   (Dashboard, Reportes, Alertas Administrativas y Predictivas)
-      └── rpa/         (Orquestación de tareas RPA, validación e incidencias)
   ```
 
 ### 3.3. Microservicio Especializado (`ai-worker-api`)
 * **Core:** Python 3.10+, FastAPI, Uvicorn, Pydantic v2.
 * **Visión Artificial y OCR:** `opencv-python-headless` (escala de grises, filtro Gaussiano, binarización Otsu, deskewing/corrección de inclinación), `pytesseract` (Tesseract OCR configurado en idioma español `spa`), `pdf2image` / `PyMuPDF` (`fitz`).
 * **Machine Learning y Datos:** `scikit-learn` (Random Forest Classifier + Logistic Regression), `pandas`, `numpy`, `joblib` (persistencia de modelos entrenados).
-* **Automatización RPA y PDF:** `playwright` (ejecución headless desatendida), `WeasyPrint` o `ReportLab` (generación de informes PDF institucionales).
-* **Búsqueda Semántica y Asistente NLP:** `sentence-transformers` o pipeline NLP ligero conectado a consultas parametrizadas seguras.
+* El stack de OCR y analítica se decide en ADRs vigentes; las dependencias propuestas en este documento no son instrucciones de instalación.
 
 ---
 
@@ -108,7 +106,7 @@ La matriz de `05_USER_ROLES_AND_PERMISSIONS.md` es la base inicial propuesta, no
 Ningún componente inteligente o automatizado puede alterar estados críticos de negocio por cuenta propia:
 * **OCR e importación:** Los datos extraídos son resultados candidatos y requieren revisión antes de confirmarse como información oficial. Los permisos y formatos se definirán por proceso.
 * **Analítica predictiva:** Sus resultados son apoyo para la decisión humana; no abren grupos, cambian cupos ni aprueban trámites automáticamente. Algoritmos y umbrales aún no están aprobados.
-* **RPA y asistente:** Sus resultados deben tener trazabilidad y permisos mínimos. La automatización no equivale a aprobación, firma oficial o envío; el alcance de acciones del asistente se definirá en contratos autorizados.
+* **RPA, asistente de consulta y voz:** fuera del alcance por DEC-F-025; no diseñar ni implementar.
 
 ### 4.3. Historial de actuaciones
 Los cambios y decisiones relevantes deben conservar actor, fecha, objeto y motivo cuando corresponda. Los estados y transiciones se definirán por tipo de proceso; no se impone una máquina universal ni un conjunto global de roles autorizados.

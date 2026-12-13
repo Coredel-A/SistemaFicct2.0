@@ -24,10 +24,10 @@ Este catálogo organiza el alcance funcional, pero no aprueba reglas pendientes 
 | MOD-11 | POA y seguimiento institucional | Almacenar POAs y seguimiento disponible, comparar gestiones y generar reportes sin reemplazar el cálculo contable. | RF-22; CU-22 | Alcance confirmado; formatos, campos y acceso pendientes. |
 | MOD-12 | Memoria institucional | Mantener registros de titulados, trabajos/investigaciones, pasantías, trabajo dirigido, talleres, asistentes y certificados digitales. | RF-23; CU-23 | Flujo inicial de evento con formulario/QR y certificado por email; validar datos necesarios, asistencia y envío. |
 | MOD-13 | OCR e importación asistida | Extraer y preparar datos de documentos e informes solicitados al CPD para revisión y validación humana; conservar el original. | RF-24, RF-25, RF-26, RF-28; CU-24, CU-25, CU-27 | No asumir integración con CPD ni con el sistema mencionado como “ANSI”; primero obtener formatos autorizados. |
-| MOD-14 | Búsqueda y asistente de consulta | Buscar registros y texto validado; ofrecer consultas de solo lectura vinculadas a sus fuentes y permisos. | RF-27, RF-32; CU-26, CU-33 | Búsqueda estructurada identificada; asistente objetivo; búsqueda semántica y voz requieren especificación adicional. |
-| MOD-15 | Alertas operativas y atención | Presentar alertas por reglas operativas y registrar su atención humana. | RF-08, RF-29; CU-07, CU-28 | Fechas de seguimiento por oficio aclaradas; otras reglas, destinatarios y canales pendientes. |
-| MOD-16 | Analítica descriptiva y predictiva | Producir reportes estadísticos y análisis consultivo de demanda/cupos sin modificar decisiones ni planificación. | RF-30, RF-33; CU-29, CU-30 | Reportes en alcance; variables, datos, métodos y criterios predictivos pendientes. |
-| MOD-17 | Automatización asistida (RPA) | Ejecutar procesos autorizados de consolidación o preparación de resultados con bitácora, revisión y errores visibles. | RF-31; CU-31, CU-32 | Capacidad objetivo; procesos, autonomía, permisos, herramienta e idempotencia pendientes. |
+| MOD-14 | Búsqueda documental y estructurada | Buscar registros y texto OCR validado según permisos; enlazar cada resultado con su fuente. | RF-27; CU-26 | Búsqueda autorizada en alcance. Asistente/voz retirados por DEC-F-025. |
+| MOD-15 | Alertas operativas, predictivas y atención | Presentar alertas de reglas operativas y, si los datos/evaluación lo permiten, señales predictivas consultivas; registrar atención humana. | RF-08, RF-29, RF-30; CU-07, CU-28, CU-29 | Operativas en alcance; predictivas priorizadas para Incremento 7, sujetas a evaluación de datos, incertidumbre y límites. |
+| MOD-16 | Reportes, dashboard y analítica | Producir reportes/exportaciones autorizadas, dashboard interno de indicadores agregados y análisis predictivo consultivo. | RF-30, RF-33; CU-29, CU-30 | Dashboard y analítica predictiva planificados para Incremento 7; fuentes, permisos, modelo y criterios deben verificarse. |
+| MOD-17 | Automatización robótica de procesos (RPA) | Módulo retirado del alcance del sistema. | RF-31; CU-31, CU-32 | No implementar por DEC-F-025; ID conservado solo para trazabilidad histórica. |
 
 ### Notas de límites funcionales
 
@@ -38,8 +38,9 @@ Este catálogo organiza el alcance funcional, pero no aprueba reglas pendientes 
 - La modalidad presencial/virtual puede representarse extensiblemente, pero el flujo virtual de Sistemas queda bloqueado por DEC-F-010.
 - MOD-07 no debe confundirse con MOD-12: mesas y cursos siguen un proceso académico/CPD; talleres y certificados se gestionan como eventos institucionales. Para mesas examinadoras, el sistema prepara información para un comunicado/lista, pero la inscripción ordinaria permanece en CPD y no se verifican elegibilidad ni cupos de CPD sin una fuente autorizada.
 - MOD-13 puede reutilizar MOD-03 para archivos y MOD-14 para búsqueda. La extracción no convierte automáticamente sus resultados en datos oficiales.
-- MOD-15 distingue alertas operativas de MOD-16, que contiene analítica predictiva/descriptiva. Una alerta generada por una predicción sigue siendo consultiva.
-- MOD-17 es automatización supervisada; generar un borrador no equivale a aprobar, firmar o enviar una comunicación.
+- MOD-15 puede presentar alertas predictivas basadas en MOD-16 solo cuando sean evaluables y explicables; son consultivas y no alteran decisiones ni datos.
+- El dashboard MOD-16 presenta agregados con fuente, periodo y fecha de actualización visibles, aplica autorización backend y no expone CV ni datos personales.
+- MOD-17 y el asistente de MOD-14 están fuera del alcance por DEC-F-025; no planificar su implementación ni infraestructura.
 
 ## 2. Capacidades transversales
 
@@ -52,9 +53,9 @@ Estas capacidades pueden ser componentes compartidos por varios módulos; no tie
 | Auditoría e historial | MOD-01–MOD-17, según sensibilidad de la operación | Definir eventos, acceso y retención; principio en RNF-06 y RNF-07. |
 | Gestión de archivos y metadatos | MOD-02–MOD-05, MOD-10–MOD-13 | Interfaz/proveedor local definidos en ADR-012; formatos y límites iniciales propuestos en DEC-T-002. Retención, destino/responsable de respaldos y restauración requieren validación. |
 | Catálogos y parámetros con vigencia | MOD-04–MOD-09 | Mantener origen, vigencia e historial cuando aplique; no asumir permisos de edición. |
-| Alertas y notificaciones internas | MOD-02, MOD-04–MOD-07, MOD-15–MOD-17 | Definir reglas, destinatarios, canales y frecuencia; sin envío externo implícito. |
+| Alertas y notificaciones internas | MOD-02, MOD-04–MOD-07, MOD-15–MOD-16 | Definir reglas, destinatarios, canales y frecuencia; sin envío externo implícito. Alertas predictivas consultivas en Incremento 7. |
 | Reportes y exportación | MOD-05, MOD-06, MOD-08, MOD-10–MOD-12, MOD-16 | Respetar autorización y protección de datos; métricas y formatos por validar. |
-| Ejecución de trabajos largos | MOD-13, MOD-16, MOD-17 | Exponer estado/error; mecanismo durable y reintentos pendientes en DEC-T-003. |
+| Ejecución de trabajos largos | MOD-13, MOD-16 | Exponer estado/error; mecanismo durable y reintentos pendientes en DEC-T-003. |
 
 ## 3. Trazabilidad inversa por áreas mencionadas
 
@@ -74,7 +75,7 @@ Estas capacidades pueden ser componentes compartidos por varios módulos; no tie
 | Titulados | MOD-12 | Identificados; campos y evidencias por confirmar. |
 | Informes CPD, OCR e importación | MOD-13 | Informes se solicitan según necesidad; no se confirmó entrega regular en formatos tabulares/PDF. Obtener muestras autorizadas. |
 | Predicción y alertas | MOD-15 y MOD-16 | Alertas operativas y predicción deben distinguirse; no hay umbrales ML aprobados. |
-| Asistente, voz y automatización RPA | MOD-14 y MOD-17 | Parte del alcance objetivo; acciones, herramientas y límites de datos pendientes. |
+| Asistente, voz y automatización RPA | — | Retirados por DEC-F-025; RF-31/RF-32 y CU-31–CU-33 se conservan solo para trazabilidad histórica. |
 
 ## 4. Dependencias funcionales orientativas
 
@@ -89,7 +90,7 @@ Las dependencias expresan datos/capacidades que suelen necesitarse; no fijan sec
 7. El directorio interno de estudiantes es una mejora futura para enlazar solicitudes de MOD-04/MOD-05; definirlo después de cerrar Incremento 3 sin reescribir ahora sus registros ni formularios.
 8. MOD-13 depende de acceso autorizado a archivos de MOD-03; MOD-14 solo consulta datos a través de funciones autorizadas.
 9. MOD-15 puede recibir eventos de correspondencia, trámites y otras áreas; MOD-16 no debe ejecutar las acciones que recomienda.
-10. MOD-17 se integra mediante operaciones autorizadas y auditables; no accede irrestrictamente a bases de datos.
+10. MOD-15/16 dependen de datos consistentes y autorizados de módulos operativos; las predicciones se suprimen si no existe evidencia suficiente. MOD-17 y el asistente no forman parte del alcance vigente.
 
 ## 5. Preguntas que aún requieren validación
 

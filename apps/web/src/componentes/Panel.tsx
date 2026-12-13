@@ -3,6 +3,7 @@ import { NavLink, Route, Routes, useLocation } from 'react-router';
 import { cerrarSesion, tienePermiso, type Sesion } from '../api/autenticacion.ts';
 import type { ErrorApi } from '../api/cliente.ts';
 import AdministracionCuentas from './AdministracionCuentas.tsx';
+import ModuloAlertas from './alertas/ModuloAlertas.tsx';
 import ModuloCobertura from './cobertura/ModuloCobertura.tsx';
 import { EstadoVacio } from './comunes.tsx';
 import ModuloCorrespondencia from './correspondencia/ModuloCorrespondencia.tsx';
@@ -16,6 +17,8 @@ import { Notificaciones } from './Notificaciones.tsx';
 import ModuloOferta from './oferta/ModuloOferta.tsx';
 import ModuloPoa from './poa/ModuloPoa.tsx';
 import ModuloPostulantes from './postulantes/ModuloPostulantes.tsx';
+import ModuloReportes from './reportes/ModuloReportes.tsx';
+import ModuloTablero from './reportes/ModuloTablero.tsx';
 import ModuloSolicitudes from './solicitudes/ModuloSolicitudes.tsx';
 
 interface Props {
@@ -82,6 +85,39 @@ export default function Panel({
           etiqueta: 'Inicio',
           visible: true,
           elemento: <Inicio sesion={sesion} onSesionTerminada={terminada} />,
+        },
+      ],
+    },
+    {
+      titulo: 'Seguimiento',
+      secciones: [
+        {
+          ruta: '/tablero',
+          etiqueta: 'Tablero',
+          visible: puede('CONSULTAR_REPORTES'),
+          elemento: <ModuloTablero onSesionTerminada={terminada} />,
+        },
+        {
+          ruta: '/alertas',
+          etiqueta: 'Alertas',
+          visible: puede('CONSULTAR_ALERTAS'),
+          elemento: (
+            <ModuloAlertas
+              consultaEstimaciones={puede('CONSULTAR_ESTIMACIONES')}
+              onSesionTerminada={terminada}
+            />
+          ),
+        },
+        {
+          ruta: '/reportes',
+          etiqueta: 'Reportes',
+          visible: puede('CONSULTAR_REPORTES'),
+          elemento: (
+            <ModuloReportes
+              puedeExportar={puede('EXPORTAR_REPORTES')}
+              onSesionTerminada={terminada}
+            />
+          ),
         },
       ],
     },

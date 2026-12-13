@@ -42,7 +42,12 @@ export type Permiso =
   | 'DAR_VISTO_BUENO_PASANTIAS'
   | 'PROCESAR_OCR'
   | 'REVISAR_OCR'
-  | 'BUSCAR_DOCUMENTOS';
+  | 'BUSCAR_DOCUMENTOS'
+  | 'CONSULTAR_ALERTAS'
+  | 'ATENDER_ALERTAS'
+  | 'CONSULTAR_REPORTES'
+  | 'EXPORTAR_REPORTES'
+  | 'CONSULTAR_ESTIMACIONES';
 
 export interface Sesion {
   id: number;

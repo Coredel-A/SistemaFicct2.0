@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import type { ErrorApi } from '../../api/cliente.ts';
 import {
   actualizarSeguimiento,
   anularCorrespondencia,
   CAMPOS_MINIMOS,
-  cargarAdjunto,
   corregirCorrespondencia,
   ETIQUETA_CAMPO,
   configuracionAdjuntos,
@@ -19,6 +18,7 @@ import {
   type ConfiguracionAdjuntos,
   type DetalleCorrespondencia as Detalle,
 } from '../../api/correspondencia.ts';
+import { solicitarOcr, type ConfiguracionOcr } from '../../api/ocr.ts';
 import { ETIQUETA_TIPO, fecha, fechaHora, tamano } from '../../formato.ts';
 import CajonFormulario from '../CajonFormulario.tsx';
 import { Campo, Datos, Etiqueta, LineaDeTiempo, type Hito } from '../comunes.tsx';
@@ -27,6 +27,10 @@ import MensajeError from '../MensajeError.tsx';
 import { busquedaGuardada, useNavegacionModulo } from '../navegacion.tsx';
 import { useNotificar } from '../useNotificar.ts';
 import { useManejoErrores, type ErrorMostrado } from '../useManejoErrores.ts';
+import CampoDocumento from './CampoDocumento.tsx';
+import { adjuntarDocumento, admiteTexto, problemaDeArchivo } from './documento.ts';
+import TextoDocumento from './TextoDocumento.tsx';
+import { useTextosDocumentos } from './useTextosDocumentos.ts';
 
 interface Props {
   id: number;
@@ -35,6 +39,8 @@ interface Props {
   puedeCorregir: boolean;
   /** Anular conservando el registro. Ningún perfil lo tiene en la matriz vigente. */
   puedeAnular: boolean;
+  /** Extraer el texto de los documentos y ver su estado (CU-24). */
+  puedeExtraerTexto: boolean;
   /** Usuario en sesión, para identificar los avisos asignados a esa persona. */
   usuarioId: number;
   onSesionTerminada: (error: ErrorApi) => void;
@@ -52,6 +58,7 @@ export default function DetalleCorrespondencia({
   puedeRegistrar,
   puedeCorregir,
   puedeAnular,
+  puedeExtraerTexto,
   usuarioId,
   onSesionTerminada,
 }: Readonly<Props>) {
@@ -62,6 +69,10 @@ export default function DetalleCorrespondencia({
   const [ocupado, setOcupado] = useState(false);
   const [accion, setAccion] = useState<Accion>();
   const { error, setError, manejar } = useManejoErrores(onSesionTerminada);
+  const { state } = useLocation() as { state: { problema?: string } | null };
+  // Lo que falló con un documento después de guardar lo demás (p. ej., al registrar el oficio).
+  const [problema, setProblema] = useState(state?.problema);
+  const textos = useTextosDocumentos(id, puedeExtraerTexto);
 
   useEffect(() => {
     let vigente = true;
@@ -123,6 +134,7 @@ export default function DetalleCorrespondencia({
     );
   }
 
+  const textoPorAdjunto = new Map(textos.adjuntos.map((a) => [a.adjuntoId, a]));
   const adjuntoPorId = new Map(detalle.adjuntos.map((a) => [a.id, a]));
   const anulado = detalle.anulacion !== null;
   // Un registro anulado se conserva para consulta y no admite más cambios.
@@ -219,6 +231,11 @@ export default function DetalleCorrespondencia({
               .map((c) => ETIQUETA_CAMPO[c as CampoCorregible] ?? c)
               .join(', ')}
             . Se pueden completar con una corrección.
+          </p>
+        )}
+        {problema && (
+          <p className="mensaje mensaje--aviso" role="alert">
+            {problema}
           </p>
         )}
         {!accion && <MensajeError error={error} />}
@@ -318,9 +335,27 @@ export default function DetalleCorrespondencia({
                       {a.formato} · {tamano(a.tamanoBytes)} · {fechaHora(a.cargadoEn)} ·{' '}
                       {a.cargadoPor.nombreCompleto}
                     </span>
+                    {textoPorAdjunto.has(a.id) && (
+                      <TextoDocumento
+                        adjunto={textoPorAdjunto.get(a.id)!}
+                        puedeExtraer={editable && textos.configuracion?.habilitado === true}
+                        ocupado={ocupado}
+                        onExtraer={() =>
+                          void operar(async () => {
+                            await solicitarOcr(detalle.id, a.id);
+                            textos.recargar();
+                          }, 'Documento enviado a procesar. Puede seguir trabajando mientras termina.')
+                        }
+                      />
+                    )}
                   </li>
                 ))}
               </ul>
+            )}
+            {textos.fallo && detalle.adjuntos.length > 0 && (
+              <p className="nota nota--pequena">
+                No se pudo consultar el texto de los documentos. Los originales siguen disponibles.
+              </p>
             )}
             {editable && configuracion && !configuracion.cargaHabilitada && (
               <p className="nota nota--pequena">
@@ -421,9 +456,11 @@ export default function DetalleCorrespondencia({
         <FormularioAdjunto
           {...comun}
           configuracion={configuracion}
-          onCargar={(archivo) =>
+          ocr={textos.configuracion}
+          onCargar={(archivo, extraer) =>
             operar(async () => {
-              await cargarAdjunto(detalle.id, archivo);
+              setProblema(await adjuntarDocumento(detalle.id, archivo, extraer));
+              textos.recargar();
             }, `Documento "${archivo.name}" adjuntado.`)
           }
         />
@@ -697,27 +734,20 @@ function FormularioSeguimiento({
 
 function FormularioAdjunto({
   configuracion,
+  ocr,
   onCargar,
   ...comun
 }: Readonly<
-  Comun & { configuracion: ConfiguracionAdjuntos; onCargar: (archivo: File) => Promise<boolean> }
+  Comun & {
+    configuracion: ConfiguracionAdjuntos;
+    ocr?: ConfiguracionOcr;
+    onCargar: (archivo: File, extraerTexto: boolean) => Promise<boolean>;
+  }
 >) {
   const [archivo, setArchivo] = useState<File>();
-  const [aviso, setAviso] = useState<string>();
-  const aceptados = configuracion.extensiones.map((e) => `.${e}`).join(',');
-
-  function elegir(seleccionado: File | undefined) {
-    setAviso(undefined);
-    setArchivo(seleccionado);
-    if (!seleccionado) return;
-    // Comprobación previa para avisar antes de subir; la validación real la hace la API.
-    const extension = seleccionado.name.split('.').pop()?.toLowerCase() ?? '';
-    if (!configuracion.extensiones.includes(extension)) {
-      setAviso('Formato no admitido. La API también lo rechazará.');
-    } else if (seleccionado.size > configuracion.tamanoMaximoBytes) {
-      setAviso(`Supera el máximo de ${tamano(configuracion.tamanoMaximoBytes)} por archivo.`);
-    }
-  }
+  const [extraer, setExtraer] = useState(false);
+  const conTexto =
+    extraer && archivo !== undefined && ocr?.habilitado === true && admiteTexto(archivo, ocr);
 
   return (
     <CajonFormulario
@@ -726,27 +756,18 @@ function FormularioAdjunto({
       etiqueta="Carga de documento"
       sucio={archivo !== undefined}
       textoEnviar="Subir documento"
-      habilitado={archivo !== undefined}
-      onEnviar={() => archivo && void onCargar(archivo)}
+      habilitado={archivo !== undefined && !problemaDeArchivo(archivo, configuracion)}
+      onEnviar={() => archivo && void onCargar(archivo, conTexto)}
     >
-      <Campo
+      <CampoDocumento
         id="adjunto-archivo"
-        etiqueta="Documento"
-        ayuda={`${configuracion.extensiones.join(', ').toUpperCase()}. Máximo ${tamano(
-          configuracion.tamanoMaximoBytes,
-        )} por archivo y ${tamano(
-          configuracion.totalMaximoPorRegistroBytes,
-        )} por registro (valores iniciales revisables).`}
-      >
-        <input
-          id="adjunto-archivo"
-          type="file"
-          accept={aceptados}
-          aria-describedby="adjunto-archivo-ayuda"
-          onChange={(e) => elegir(e.target.files?.[0])}
-        />
-      </Campo>
-      {aviso && <p className="campo__aviso">{aviso}</p>}
+        configuracion={configuracion}
+        ocr={ocr}
+        archivo={archivo}
+        onArchivo={setArchivo}
+        extraer={extraer}
+        onExtraer={setExtraer}
+      />
     </CajonFormulario>
   );
 }

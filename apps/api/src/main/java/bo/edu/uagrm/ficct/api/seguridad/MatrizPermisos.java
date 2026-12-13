@@ -34,17 +34,19 @@ public final class MatrizPermisos {
 
     // "Trámites y casos especiales" (§3, Incremento 3): los tres perfiles registran recepción,
     // documentos, observaciones y seguimiento (incluye derivaciones y respuestas externas, CU-34) y
-    // consultan. Revisar la comparación de casos especiales corresponde a "gestionar y revisar
-    // casos" (Director y Coordinación). Registrar determinaciones humanas no está implementado: la
-    // autoridad que resuelve y el alcance de Coordinación ("cuando le correspondan") están
-    // pendientes (DEC-F-016).
+    // consultan. Crear temporadas y revisar corresponde a "gestionar y revisar casos" (Director y
+    // Coordinación). Las determinaciones las registra el Director: según las
+    // entrevistas resuelve él, solo o con el Decano y el Vicedecano (DEC-F-016). Provisional, por
+    // confirmar: los tres corrigen con historial y solo el Director anula.
     Set<Permiso> solicitudes =
-        EnumSet.of(Permiso.CONSULTAR_SOLICITUDES, Permiso.REGISTRAR_SOLICITUDES);
+        EnumSet.of(
+            Permiso.CONSULTAR_SOLICITUDES,
+            Permiso.REGISTRAR_SOLICITUDES,
+            Permiso.CORREGIR_SOLICITUDES);
 
     // "Parámetros críticos y catálogos globales" (§3): solo el Director administra; los demás
     // consultan (incluido en CONSULTAR_SOLICITUDES). Aplica al catálogo de requisitos (DEC-F-006),
-    // al límite de materias (CU-14, DEC-F-003) y a los cupos de referencia (CU-16: "Director
-    // configura"; el registro por Coordinación "según proceso" queda pendiente de validación).
+    // y al límite de materias (CU-14, DEC-F-003).
     // "Planificación, mesas, cursos, migraciones y cobertura docente" (§3, Incremento 4): los tres
     // perfiles consultan la malla. Registrar versiones de la malla solo el Director: CU-18 y
     // FEAT-ACAD-001 indican que Dirección la administra como propuesta inicial. Que Coordinación
@@ -77,10 +79,12 @@ public final class MatrizPermisos {
         EnumSet.of(
             Permiso.CONSULTAR_SESION_PROPIA,
             Permiso.ADMINISTRAR_CUENTAS,
-            Permiso.COMPARAR_CASOS_ESPECIALES,
+            Permiso.REVISAR_SOLICITUDES,
+            Permiso.REGISTRAR_DETERMINACIONES,
+            Permiso.ANULAR_SOLICITUDES,
+            Permiso.ADMINISTRAR_TEMPORADAS,
             Permiso.ADMINISTRAR_CATALOGO_REQUISITOS,
-            Permiso.CONFIGURAR_LIMITE_MATERIAS,
-            Permiso.REGISTRAR_CUPOS_REFERENCIA);
+            Permiso.CONFIGURAR_LIMITE_MATERIAS);
     director.addAll(correspondencia);
     director.addAll(solicitudes);
     director.addAll(malla);
@@ -98,6 +102,11 @@ public final class MatrizPermisos {
     // Incremento 5 (Validación del 2026-12-11): POA con montos solo para el Director; memoria
     // institucional para los tres, con el visto bueno de pasantías reservado al Director.
     Set<Permiso> memoria = EnumSet.of(Permiso.CONSULTAR_MEMORIA, Permiso.REGISTRAR_MEMORIA);
+    // Incremento 6 (FEAT-DOC-001, provisional): los tres perfiles procesan, revisan y buscan
+    // (CU-24–CU-26; Secretaría con OCR según la Validación del Incremento 4). Cada operación exige
+    // además el permiso de consulta del registro de origen; lo aplican los servicios.
+    Set<Permiso> documentos =
+        EnumSet.of(Permiso.PROCESAR_OCR, Permiso.REVISAR_OCR, Permiso.BUSCAR_DOCUMENTOS);
     director.addAll(
         EnumSet.of(
             Permiso.CONSULTAR_POA,
@@ -105,16 +114,21 @@ public final class MatrizPermisos {
             Permiso.REGISTRAR_POA,
             Permiso.DAR_VISTO_BUENO_PASANTIAS));
     director.addAll(memoria);
+    director.addAll(documentos);
     MATRIZ.put(Perfil.DIRECTOR, Set.copyOf(director));
 
     EnumSet<Permiso> coordinacion =
-        EnumSet.of(Permiso.CONSULTAR_SESION_PROPIA, Permiso.COMPARAR_CASOS_ESPECIALES);
+        EnumSet.of(
+            Permiso.CONSULTAR_SESION_PROPIA,
+            Permiso.REVISAR_SOLICITUDES,
+            Permiso.ADMINISTRAR_TEMPORADAS);
     coordinacion.addAll(correspondencia);
     coordinacion.addAll(solicitudes);
     coordinacion.addAll(malla);
     coordinacion.addAll(planificacion);
     coordinacion.add(Permiso.CONSULTAR_POA);
     coordinacion.addAll(memoria);
+    coordinacion.addAll(documentos);
     MATRIZ.put(Perfil.COORDINACION, Set.copyOf(coordinacion));
 
     EnumSet<Permiso> secretaria = EnumSet.of(Permiso.CONSULTAR_SESION_PROPIA);
@@ -125,6 +139,7 @@ public final class MatrizPermisos {
     secretaria.add(Permiso.RECIBIR_POSTULACIONES);
     secretaria.add(Permiso.CONSULTAR_POA);
     secretaria.addAll(memoria);
+    secretaria.addAll(documentos);
     MATRIZ.put(Perfil.SECRETARIA, Set.copyOf(secretaria));
   }
 

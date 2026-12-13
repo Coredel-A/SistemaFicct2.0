@@ -1,603 +1,458 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { ErrorApi } from '../../api/cliente.ts';
+import { configuracionAdjuntos, type ConfiguracionAdjuntos } from '../../api/correspondencia.ts';
 import {
-  cargarAdjuntoSolicitud,
+  anularSolicitud,
+  corregirSolicitud,
   detalleSolicitud,
+  finalizarSolicitud,
+  iniciarRevision,
   registrarDerivacion,
+  registrarDeterminacion,
   registrarNota,
   registrarRespuestaExterna,
   urlAdjuntoSolicitud,
+  verificarRequisitos,
   type DetalleSolicitud as Detalle,
 } from '../../api/solicitudes.ts';
 import { fecha, fechaHora, tamano } from '../../formato.ts';
+import { Datos, Etiqueta, LineaDeTiempo } from '../comunes.tsx';
+import EncabezadoPagina from '../EncabezadoPagina.tsx';
 import MensajeError from '../MensajeError.tsx';
+import { busquedaGuardada, useNavegacionModulo } from '../navegacion.tsx';
 import { useManejoErrores } from '../useManejoErrores.ts';
+import { useNotificar } from '../useNotificar.ts';
+import {
+  FormularioActuacion,
+  FormularioAnulacion,
+  FormularioCierre,
+  FormularioDerivacion,
+  FormularioDeterminacion,
+  FormularioDocumentos,
+  FormularioRequisitos,
+  FormularioRespuesta,
+} from './AccionesSolicitud.tsx';
+import { subirDocumentos } from './documentos.ts';
+import FormularioCorreccion from './FormularioCorreccion.tsx';
+import { hitoDe } from './hitoDe.tsx';
+import {
+  AUTORIDAD,
+  LISTA_SOLICITUDES,
+  LISTA_TEMPORADAS,
+  listaDeTemporada,
+  listaMaterias,
+  REQUISITO,
+  SITUACION,
+  textoFaltantes,
+} from './textos.ts';
 
 interface Props {
   id: number;
   puedeRegistrar: boolean;
-  onVolver: () => void;
+  puedeCorregir: boolean;
+  puedeAnular: boolean;
+  puedeDeterminar: boolean;
+  puedeRevisar: boolean;
   onSesionTerminada: (error: ErrorApi) => void;
 }
 
-type Accion = 'nota' | 'derivacion' | 'respuesta';
+type Accion =
+  | 'actuacion'
+  | 'derivacion'
+  | 'respuesta'
+  | 'requisitos'
+  | 'determinacion'
+  | 'corregir'
+  | 'anular'
+  | 'finalizar'
+  | 'documentos';
 
 /**
- * Detalle y seguimiento de una solicitud (CU-12, CU-34). El historial solo crece; las derivaciones
- * y respuestas de unidades externas se muestran separadas de lo registrado internamente. No hay
- * estados ni decisiones automáticas.
+ * Expediente de una solicitud (CU-10, CU-11, CU-12, CU-34; patrón P2): requisitos e historial al
+ * centro; lo resuelto, los datos y los documentos al costado. Cada acción, en un panel lateral.
  */
 export default function DetalleSolicitud({
   id,
   puedeRegistrar,
-  onVolver,
+  puedeCorregir,
+  puedeAnular,
+  puedeDeterminar,
+  puedeRevisar,
   onSesionTerminada,
 }: Readonly<Props>) {
+  const { ruta } = useNavegacionModulo();
+  const notificar = useNotificar();
   const [detalle, setDetalle] = useState<Detalle>();
+  const [configuracion, setConfiguracion] = useState<ConfiguracionAdjuntos>();
   const [accion, setAccion] = useState<Accion>();
   const [ocupado, setOcupado] = useState(false);
-  const [confirmacion, setConfirmacion] = useState<string>();
   const { error, setError, manejar } = useManejoErrores(onSesionTerminada);
 
   useEffect(() => {
-    detalleSolicitud(id).then(setDetalle).catch(manejar);
+    let vigente = true;
+    detalleSolicitud(id)
+      .then((d) => vigente && setDetalle(d))
+      .catch((e: unknown) => vigente && manejar(e));
+    // Sin esta configuración solo falta la carga de documentos.
+    configuracionAdjuntos()
+      .then((c) => vigente && setConfiguracion(c))
+      .catch(() => {});
+    return () => {
+      vigente = false;
+    };
   }, [id, manejar]);
 
+  const mostrar = (a?: Accion) => {
+    setError(undefined);
+    setAccion(a);
+  };
+
   const operar = useCallback(
-    async (operacion: () => Promise<Detalle | unknown>, mensaje: string) => {
+    async (operacion: () => Promise<Detalle | void>, mensaje: string) => {
       setError(undefined);
-      setConfirmacion(undefined);
       setOcupado(true);
       try {
-        await operacion();
-        setDetalle(await detalleSolicitud(id));
-        setConfirmacion(mensaje);
+        const resultado = await operacion();
+        setDetalle(resultado ?? (await detalleSolicitud(id)));
         setAccion(undefined);
-        return true;
+        notificar(mensaje);
       } catch (e) {
         manejar(e);
-        return false;
       } finally {
         setOcupado(false);
       }
     },
-    [id, manejar, setError],
+    [id, manejar, notificar, setError],
   );
 
+  async function adjuntar(archivos: File[]) {
+    setError(undefined);
+    setOcupado(true);
+    try {
+      const fallos = await subirDocumentos(id, archivos);
+      setDetalle(await detalleSolicitud(id));
+      setAccion(undefined);
+      if (fallos.length > 0) {
+        setError({ mensaje: 'No se pudieron guardar estos documentos:', detalles: fallos });
+      } else {
+        notificar(archivos.length === 1 ? 'Documento adjuntado.' : 'Documentos adjuntados.');
+      }
+    } catch (e) {
+      manejar(e);
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  // Vuelve a la temporada de la que vino; las anteriores a las temporadas, a la lista general.
+  const temporadaId = detalle?.temporadaId;
+  const migas = temporadaId
+    ? [
+        { etiqueta: 'Temporadas', ruta: ruta() + busquedaGuardada(LISTA_TEMPORADAS) },
+        {
+          etiqueta: `${detalle.tipoTramite.nombre} ${detalle.periodo}`,
+          ruta:
+            ruta(`/temporadas/${temporadaId}`) + busquedaGuardada(listaDeTemporada(temporadaId)),
+        },
+      ]
+    : [
+        {
+          etiqueta: 'Todas las solicitudes',
+          ruta: ruta('/todas') + busquedaGuardada(LISTA_SOLICITUDES),
+        },
+      ];
   if (!detalle) {
     return (
-      <section className="seccion" aria-busy={!error}>
-        <MensajeError error={error} />
-        {!error && <p className="nota">Cargando solicitud…</p>}
-        <button type="button" className="boton boton--secundario" onClick={onVolver}>
-          Volver
-        </button>
-      </section>
+      <div className="seccion" aria-busy={!error}>
+        <EncabezadoPagina titulo={`Solicitud N.º ${id}`} migas={migas} />
+        {error ? <MensajeError error={error} /> : <p className="nota">Cargando…</p>}
+      </div>
     );
   }
 
-  const derivaciones = detalle.historial.filter((h) => h.tipo === 'DERIVACION_EXTERNA');
+  const { tipoTramite, anulacion, limiteMaterias, requisitos, recepcion } = detalle;
+  const registra = puedeRegistrar && !anulacion;
+  const { situacion } = detalle;
+  const finalizada = situacion === 'FINALIZADA';
+  const determina = puedeDeterminar && !anulacion && !finalizada;
+  const revisa = puedeRevisar && (situacion === 'RECIBIDA' || situacion === 'OBSERVADA');
+  const finaliza = puedeRevisar && (situacion === 'APROBADA' || situacion === 'RECHAZADA');
+  // La acción que toca según la situación es la principal.
+  const principal = revisa
+    ? 'revision'
+    : finaliza
+      ? 'finalizar'
+      : determina
+        ? 'determinacion'
+        : 'actuacion';
+  const estilo = (a: typeof principal) =>
+    a === principal ? 'boton--primario' : 'boton--secundario';
+  const verificado = new Map(detalle.verificaciones.map((v) => [v.requisitoId, v.situacion]));
+  const faltantes = detalle.verificaciones.filter((v) => v.situacion === 'FALTA').length;
+  const [determinacion, ...anteriores] = detalle.determinaciones;
+  const comun = { ocupado, error, onCerrar: () => mostrar() };
+  const boton = (a: Accion, texto: string, clase = 'boton--secundario') => (
+    <button type="button" className={`boton ${clase}`} onClick={() => mostrar(a)}>
+      {texto}
+    </button>
+  );
+  const chico = 'boton--secundario boton--pequeno';
+  const datos: [string, ReactNode][] = [
+    ['Registro universitario', detalle.estudianteRegistro],
+    ['PPA', detalle.ppa],
+  ];
+  if (tipoTramite.pideProcedencia) datos.push(['Procedencia', detalle.procedencia]);
+  if (tipoTramite.casoEspecial) datos.push(['Materias', listaMaterias(detalle.materias)]);
+  datos.push(
+    ['Lo solicitado', detalle.descripcion],
+    ['Registrada', `${fechaHora(detalle.creadoEn)} · ${detalle.creadoPor.nombreCompleto}`],
+  );
 
   return (
-    <section className="seccion" aria-labelledby="titulo-solicitud">
-      <div className="seccion__encabezado seccion__encabezado--acciones">
-        <h2 id="titulo-solicitud">
-          Solicitud N.º {detalle.id} · {detalle.tipoTramite.nombre}
-        </h2>
-        <button type="button" className="boton boton--secundario" onClick={onVolver}>
-          Volver a la lista
-        </button>
+    <div className="seccion">
+      <EncabezadoPagina
+        migas={migas}
+        sobretitulo={
+          <>
+            Solicitud N.º {detalle.id} · {tipoTramite.nombre}{' '}
+            <Etiqueta tono={SITUACION[detalle.situacion].tono}>
+              {SITUACION[detalle.situacion].texto}
+            </Etiqueta>
+          </>
+        }
+        titulo={detalle.estudianteNombre}
+        descripcion={`Recibida el ${fecha(detalle.fechaRecepcion)} para el periodo ${detalle.periodo}`}
+        acciones={
+          <>
+            {revisa && (
+              <button
+                type="button"
+                className={`boton ${estilo('revision')}`}
+                disabled={ocupado}
+                onClick={() => void operar(() => iniciarRevision(id), 'Solicitud en revisión.')}
+              >
+                Pasar a revisión
+              </button>
+            )}
+            {finaliza && boton('finalizar', 'Finalizar trámite', estilo('finalizar'))}
+            {determina && boton('determinacion', 'Registrar resultado', estilo('determinacion'))}
+            {registra && boton('actuacion', 'Registrar actuación', estilo('actuacion'))}
+            {registra && boton('derivacion', 'Registrar derivación')}
+            {registra && boton('respuesta', 'Registrar respuesta externa')}
+            {puedeAnular && !anulacion && boton('anular', 'Anular', 'boton--peligro')}
+          </>
+        }
+      />
+
+      <div className="detalle__avisos">
+        {anulacion && (
+          <div className="mensaje mensaje--anulado" role="note">
+            <p className="mensaje__titulo">Solicitud anulada</p>
+            <p>
+              El {fechaHora(anulacion.anuladaEn)} por {anulacion.anuladaPor.nombreCompleto}. Motivo:{' '}
+              {anulacion.motivo}
+            </p>
+          </div>
+        )}
+        {!anulacion && recepcion?.fueraDeFecha && (
+          <p className="mensaje mensaje--aviso">
+            Recibida fuera de fecha: la recepción va del {fecha(recepcion.desde)} al{' '}
+            {fecha(recepcion.hasta)}.
+          </p>
+        )}
+        {!anulacion && limiteMaterias?.supera && (
+          <p className="mensaje mensaje--aviso">
+            Pide {limiteMaterias.materiasSolicitadas} materias y el límite provisional era{' '}
+            {limiteMaterias.valor}. No es un rechazo: lo resuelven las autoridades.
+          </p>
+        )}
+        {!accion && <MensajeError error={error} />}
       </div>
-      {confirmacion && (
-        <p role="status" className="mensaje mensaje--exito">
-          {confirmacion}
-        </p>
-      )}
-      <MensajeError error={error} />
 
       <div className="detalle__rejilla">
         <div className="detalle__principal">
-          <section className="tarjeta" aria-labelledby="titulo-datos-sol">
-            <h3 id="titulo-datos-sol">Datos de la solicitud</h3>
-            <dl className="datos">
-              <Dato etiqueta="Estudiante" valor={detalle.estudianteNombre} />
-              <Dato etiqueta="Registro universitario" valor={detalle.estudianteRegistro} />
-              <Dato etiqueta="Periodo" valor={detalle.periodo} />
-              <Dato etiqueta="Fecha de recepción" valor={fecha(detalle.fechaRecepcion)} />
-              <Dato
-                etiqueta="Registrada"
-                valor={`${fechaHora(detalle.creadoEn)} · ${detalle.creadoPor.nombreCompleto}`}
-              />
-              {detalle.tipoTramite.casoEspecial && (
-                <Dato
-                  etiqueta="PPA (referencia)"
-                  valor={detalle.ppa === null ? 'No registrado' : String(detalle.ppa)}
-                />
-              )}
-            </dl>
-            {detalle.descripcion && <p className="texto-largo">{detalle.descripcion}</p>}
-            {detalle.tipoTramite.casoEspecial && (
-              <>
-                <h4 className="subtitulo">Materias solicitadas</h4>
-                {detalle.materias.length === 0 ? (
-                  <p className="nota">Sin materias registradas.</p>
-                ) : (
-                  <ul>
-                    {detalle.materias.map((m, i) => (
-                      <li key={i}>
-                        {m.materia}
-                        {m.grupo ? ` · grupo ${m.grupo}` : ''}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {detalle.limiteMaterias?.supera && (
-                  <p className="mensaje mensaje--aviso">
-                    Advertencia: {detalle.limiteMaterias.materiasSolicitadas} materias superan el
-                    límite provisional de {detalle.limiteMaterias.valor} vigente al registrar. No es
-                    un rechazo; lo analizan las autoridades.
-                  </p>
-                )}
-              </>
-            )}
-          </section>
-
-          <section className="tarjeta" aria-labelledby="titulo-historial-sol">
-            <h3 id="titulo-historial-sol">Historial</h3>
-            <ol className="historial">
-              {detalle.historial.map((h) => (
-                <li
-                  key={h.id}
-                  className={`historial__item historial__item--${h.tipo.toLowerCase()}`}
-                >
-                  <p className="historial__cabecera">
-                    <strong>{h.tipoEtiqueta}</strong>
-                    {h.ambito === 'EXTERNO' && (
-                      <span className="etiqueta etiqueta--neutra">Unidad externa</span>
-                    )}
-                    <span className="nota nota--pequena">
-                      Registrado {fechaHora(h.registradoEn)} · {h.registradoPor.nombreCompleto}
-                    </span>
-                  </p>
-                  {h.fechaEvento && (
-                    <p className="nota nota--pequena">Fecha del hecho: {fecha(h.fechaEvento)}</p>
-                  )}
-                  {h.tipo === 'DERIVACION_EXTERNA' && <p>Remitida a: {h.unidadExterna}</p>}
-                  {h.tipo === 'RESPUESTA_EXTERNA' && (
-                    <>
-                      <p>Respuesta de: {h.unidadExterna}</p>
-                      {h.resultadoComunicado && (
-                        <p>
-                          Resultado comunicado por esa unidad: «{h.resultadoComunicado}»
-                          <span className="nota nota--pequena">
-                            {' '}
-                            (dato externo; no es una decisión de la Dirección)
-                          </span>
-                        </p>
-                      )}
-                      {h.derivacionId && (
-                        <p className="nota nota--pequena">
-                          Responde a la derivación registrada N.º {h.derivacionId}.
-                        </p>
-                      )}
-                    </>
-                  )}
-                  {h.descripcion && <p className="texto-largo">{h.descripcion}</p>}
-                  {h.adjuntoId && (
-                    <p className="nota nota--pequena">Evidencia: documento N.º {h.adjuntoId}</p>
-                  )}
-                  {h.correspondenciaId && (
-                    <p className="nota nota--pequena">
-                      Evidencia: oficio N.º {h.correspondenciaId}
-                    </p>
-                  )}
-                </li>
-              ))}
-            </ol>
-            {puedeRegistrar && (
-              <div className="acciones-detalle">
-                <button
-                  type="button"
-                  className="boton boton--secundario"
-                  onClick={() => setAccion('nota')}
-                >
-                  Registrar observación o actuación
-                </button>
-                <button
-                  type="button"
-                  className="boton boton--secundario"
-                  onClick={() => setAccion('derivacion')}
-                >
-                  Registrar derivación
-                </button>
-                <button
-                  type="button"
-                  className="boton boton--secundario"
-                  onClick={() => setAccion('respuesta')}
-                >
-                  Registrar respuesta externa
-                </button>
-              </div>
-            )}
-            {accion === 'nota' && (
-              <FormularioNota
-                ocupado={ocupado}
-                onCancelar={() => setAccion(undefined)}
-                onGuardar={(tipo, descripcion, fechaEvento) =>
-                  operar(
-                    () => registrarNota(detalle.id, tipo, descripcion, fechaEvento),
-                    tipo === 'OBSERVACION' ? 'Observación registrada.' : 'Actuación registrada.',
-                  )
-                }
-              />
-            )}
-            {accion === 'derivacion' && (
-              <FormularioDerivacion
-                ocupado={ocupado}
-                onCancelar={() => setAccion(undefined)}
-                onGuardar={(datos) =>
-                  operar(() => registrarDerivacion(detalle.id, datos), 'Derivación registrada.')
-                }
-              />
-            )}
-            {accion === 'respuesta' && (
-              <FormularioRespuesta
-                ocupado={ocupado}
-                derivaciones={derivaciones.map((d) => ({
-                  id: d.id,
-                  texto: `N.º ${d.id} · ${d.unidadExterna ?? ''} · ${fecha(d.fechaEvento)}`,
-                }))}
-                onCancelar={() => setAccion(undefined)}
-                onGuardar={(datos) =>
-                  operar(
-                    () => registrarRespuestaExterna(detalle.id, datos),
-                    'Respuesta externa registrada.',
-                  )
-                }
-              />
-            )}
-          </section>
-        </div>
-
-        <aside className="detalle__lateral">
           <section className="tarjeta" aria-labelledby="titulo-requisitos">
-            <h3 id="titulo-requisitos">Requisitos aplicables</h3>
-            {detalle.requisitos ? (
+            <div className="tarjeta__cabecera">
+              <h2 id="titulo-requisitos">Requisitos</h2>
+              {registra && requisitos && boton('requisitos', 'Verificar requisitos', chico)}
+            </div>
+            {requisitos ? (
               <>
                 <p className="nota nota--pequena">
-                  Versión {detalle.requisitos.numero} · vigente desde{' '}
-                  {fecha(detalle.requisitos.vigenteDesde)} · fuente: {detalle.requisitos.fuente}
+                  {faltantes > 0 && `${textoFaltantes(faltantes)}. `}
+                  Lista {requisitos.numero} del trámite, vigente desde el{' '}
+                  {fecha(requisitos.vigenteDesde)}.
                 </p>
-                <ul>
-                  {detalle.requisitos.requisitos.map((r) => (
-                    <li key={r.orden}>
-                      {r.descripcion}{' '}
-                      <span className="etiqueta etiqueta--neutra">
-                        {r.origen === 'BASE' ? 'Base universitario' : 'Local'}
-                      </span>
-                    </li>
-                  ))}
+                <ul className="requisitos">
+                  {requisitos.requisitos.map((r) => {
+                    const situacion = verificado.get(r.id);
+                    return (
+                      <li key={r.id}>
+                        <span>{r.descripcion}</span>
+                        <Etiqueta tono={situacion ? REQUISITO[situacion].tono : 'neutra'}>
+                          {situacion ? REQUISITO[situacion].texto : 'Sin verificar'}
+                        </Etiqueta>
+                      </li>
+                    );
+                  })}
                 </ul>
               </>
             ) : (
               <p className="nota">
-                No había un catálogo de requisitos registrado para este trámite a la fecha de
-                recepción.
+                No había una lista de requisitos vigente cuando se recibió esta solicitud.
               </p>
             )}
           </section>
 
-          <section className="tarjeta" aria-labelledby="titulo-docs-sol">
-            <h3 id="titulo-docs-sol">Documentos</h3>
+          <section className="tarjeta" aria-labelledby="titulo-historial">
+            <div className="tarjeta__cabecera">
+              <h2 id="titulo-historial">Historial</h2>
+            </div>
+            <LineaDeTiempo hitos={detalle.historial.map((h) => hitoDe(h, detalle))} />
+          </section>
+        </div>
+
+        <aside className="detalle__lateral" aria-label="Datos de la solicitud">
+          <section className="tarjeta" aria-labelledby="titulo-determinacion">
+            <h2 id="titulo-determinacion">Resultado</h2>
+            {determinacion ? (
+              <>
+                <Datos
+                  filas={[
+                    [
+                      'Resultado',
+                      <Etiqueta key="r" tono={SITUACION[determinacion.resultado].tono}>
+                        {SITUACION[determinacion.resultado].texto}
+                      </Etiqueta>,
+                    ],
+                    ['Fecha', fecha(determinacion.fecha)],
+                    ['Autoridades', determinacion.autoridades.map((a) => AUTORIDAD[a]).join(', ')],
+                    ['Motivo', determinacion.motivo],
+                  ]}
+                />
+                {anteriores.length > 0 && (
+                  <p className="nota nota--pequena">Las anteriores están en el historial.</p>
+                )}
+              </>
+            ) : (
+              <p className="nota">Las autoridades todavía no resolvieron esta solicitud.</p>
+            )}
+          </section>
+
+          <section className="tarjeta" aria-labelledby="titulo-datos">
+            <div className="tarjeta__cabecera">
+              <h2 id="titulo-datos">Datos</h2>
+              {puedeCorregir && !anulacion && boton('corregir', 'Corregir datos', chico)}
+            </div>
+            <Datos filas={datos} />
+          </section>
+
+          <section className="tarjeta" aria-labelledby="titulo-documentos">
+            <div className="tarjeta__cabecera">
+              <h2 id="titulo-documentos">Documentos</h2>
+              {registra &&
+                configuracion?.cargaHabilitada &&
+                boton('documentos', 'Adjuntar documentos', chico)}
+            </div>
             {detalle.adjuntos.length === 0 ? (
-              <p className="nota">Sin documentos.</p>
+              <p className="nota">Sin documentos adjuntos.</p>
             ) : (
               <ul className="adjuntos">
                 {detalle.adjuntos.map((a) => (
                   <li key={a.id}>
                     <a href={urlAdjuntoSolicitud(detalle.id, a.id)}>{a.nombreOriginal}</a>
                     <span className="nota nota--pequena">
-                      N.º {a.id} · {a.formato} · {tamano(a.tamanoBytes)} · {fechaHora(a.cargadoEn)}
+                      {a.formato} · {tamano(a.tamanoBytes)} · {fechaHora(a.cargadoEn)} ·{' '}
+                      {a.cargadoPor.nombreCompleto}
                     </span>
                   </li>
                 ))}
               </ul>
             )}
-            {puedeRegistrar && (
-              <FormularioDocumento
-                ocupado={ocupado}
-                onCargar={(archivo) =>
-                  operar(
-                    () => cargarAdjuntoSolicitud(detalle.id, archivo),
-                    `Documento "${archivo.name}" adjuntado.`,
-                  )
-                }
-              />
+            {registra && configuracion && !configuracion.cargaHabilitada && (
+              <p className="nota nota--pequena">
+                La carga de documentos está deshabilitada hasta aprobar la retención y los
+                respaldos.
+              </p>
             )}
           </section>
         </aside>
       </div>
-    </section>
-  );
-}
 
-function Dato({ etiqueta, valor }: Readonly<{ etiqueta: string; valor: string | null }>) {
-  return (
-    <div className="datos__fila">
-      <dt>{etiqueta}</dt>
-      <dd>{valor ?? '—'}</dd>
-    </div>
-  );
-}
-
-function FormularioNota({
-  ocupado,
-  onCancelar,
-  onGuardar,
-}: Readonly<{
-  ocupado: boolean;
-  onCancelar: () => void;
-  onGuardar: (tipo: 'OBSERVACION' | 'ACTUACION', descripcion: string, fecha: string) => void;
-}>) {
-  const [tipo, setTipo] = useState<'OBSERVACION' | 'ACTUACION'>('OBSERVACION');
-  const [descripcion, setDescripcion] = useState('');
-  const [fechaEvento, setFechaEvento] = useState('');
-  return (
-    <form
-      className="formulario formulario--compacto"
-      aria-label="Registrar observación o actuación"
-      onSubmit={(e: FormEvent<HTMLFormElement>) => {
-        e.preventDefault();
-        onGuardar(tipo, descripcion, fechaEvento);
-      }}
-    >
-      <div className="campo">
-        <label htmlFor="nota-tipo">Tipo</label>
-        <select
-          id="nota-tipo"
-          value={tipo}
-          onChange={(e) => setTipo(e.target.value as 'OBSERVACION' | 'ACTUACION')}
-        >
-          <option value="OBSERVACION">Observación</option>
-          <option value="ACTUACION">Actuación</option>
-        </select>
-      </div>
-      <div className="campo">
-        <label htmlFor="nota-descripcion">Descripción</label>
-        <textarea
-          id="nota-descripcion"
-          required
-          maxLength={4000}
-          rows={3}
-          value={descripcion}
-          onChange={(e) => setDescripcion(e.target.value)}
+      {accion === 'actuacion' && (
+        <FormularioActuacion
+          {...comun}
+          onEnviar={(d) =>
+            void operar(
+              () => registrarNota(id, d.tipo, d.descripcion, d.fechaEvento),
+              'Actuación registrada.',
+            )
+          }
         />
-      </div>
-      <div className="campo">
-        <label htmlFor="nota-fecha">Fecha del hecho (opcional)</label>
-        <input
-          id="nota-fecha"
-          type="date"
-          value={fechaEvento}
-          onChange={(e) => setFechaEvento(e.target.value)}
-        />
-      </div>
-      <div className="formulario__acciones">
-        <button type="submit" className="boton boton--primario" disabled={ocupado}>
-          Guardar
-        </button>
-        <button type="button" className="boton boton--secundario" onClick={onCancelar}>
-          Cancelar
-        </button>
-      </div>
-    </form>
-  );
-}
-
-function FormularioDerivacion({
-  ocupado,
-  onCancelar,
-  onGuardar,
-}: Readonly<{
-  ocupado: boolean;
-  onCancelar: () => void;
-  onGuardar: (datos: {
-    unidadDestino: string;
-    fechaDerivacion: string;
-    descripcion: string;
-  }) => void;
-}>) {
-  const [datos, setDatos] = useState({ unidadDestino: '', fechaDerivacion: '', descripcion: '' });
-  return (
-    <form
-      className="formulario formulario--compacto"
-      aria-label="Registrar derivación"
-      onSubmit={(e: FormEvent<HTMLFormElement>) => {
-        e.preventDefault();
-        onGuardar(datos);
-      }}
-    >
-      <div className="campo">
-        <label htmlFor="der-unidad">Unidad de destino</label>
-        <input
-          id="der-unidad"
-          required
-          maxLength={300}
-          value={datos.unidadDestino}
-          onChange={(e) => setDatos({ ...datos, unidadDestino: e.target.value })}
-        />
-      </div>
-      <div className="campo">
-        <label htmlFor="der-fecha">Fecha de derivación</label>
-        <input
-          id="der-fecha"
-          type="date"
-          required
-          value={datos.fechaDerivacion}
-          onChange={(e) => setDatos({ ...datos, fechaDerivacion: e.target.value })}
-        />
-      </div>
-      <div className="campo">
-        <label htmlFor="der-descripcion">Descripción (opcional)</label>
-        <textarea
-          id="der-descripcion"
-          maxLength={4000}
-          rows={2}
-          value={datos.descripcion}
-          onChange={(e) => setDatos({ ...datos, descripcion: e.target.value })}
-        />
-      </div>
-      <div className="formulario__acciones">
-        <button type="submit" className="boton boton--primario" disabled={ocupado}>
-          Guardar derivación
-        </button>
-        <button type="button" className="boton boton--secundario" onClick={onCancelar}>
-          Cancelar
-        </button>
-      </div>
-    </form>
-  );
-}
-
-function FormularioRespuesta({
-  ocupado,
-  derivaciones,
-  onCancelar,
-  onGuardar,
-}: Readonly<{
-  ocupado: boolean;
-  derivaciones: { id: number; texto: string }[];
-  onCancelar: () => void;
-  onGuardar: (datos: {
-    unidadOrigen: string;
-    fechaRespuesta: string;
-    resultadoComunicado: string;
-    descripcion: string;
-    derivacionId?: number;
-  }) => void;
-}>) {
-  const [datos, setDatos] = useState({
-    unidadOrigen: '',
-    fechaRespuesta: '',
-    resultadoComunicado: '',
-    descripcion: '',
-    derivacionId: '',
-  });
-  return (
-    <form
-      className="formulario formulario--compacto"
-      aria-label="Registrar respuesta externa"
-      onSubmit={(e: FormEvent<HTMLFormElement>) => {
-        e.preventDefault();
-        onGuardar({
-          ...datos,
-          derivacionId: datos.derivacionId ? Number(datos.derivacionId) : undefined,
-        });
-      }}
-    >
-      <p className="nota nota--pequena">
-        Registre lo que comunicó la otra unidad. No es una decisión de la Dirección ni del sistema.
-      </p>
-      <div className="campo">
-        <label htmlFor="res-unidad">Unidad que responde</label>
-        <input
-          id="res-unidad"
-          required
-          maxLength={300}
-          value={datos.unidadOrigen}
-          onChange={(e) => setDatos({ ...datos, unidadOrigen: e.target.value })}
-        />
-      </div>
-      <div className="campo">
-        <label htmlFor="res-fecha">Fecha de la respuesta</label>
-        <input
-          id="res-fecha"
-          type="date"
-          required
-          value={datos.fechaRespuesta}
-          onChange={(e) => setDatos({ ...datos, fechaRespuesta: e.target.value })}
-        />
-      </div>
-      <div className="campo">
-        <label htmlFor="res-resultado">Resultado comunicado (texto literal, opcional)</label>
-        <input
-          id="res-resultado"
-          maxLength={1000}
-          value={datos.resultadoComunicado}
-          onChange={(e) => setDatos({ ...datos, resultadoComunicado: e.target.value })}
-        />
-      </div>
-      {derivaciones.length > 0 && (
-        <div className="campo">
-          <label htmlFor="res-derivacion">Responde a la derivación (opcional)</label>
-          <select
-            id="res-derivacion"
-            value={datos.derivacionId}
-            onChange={(e) => setDatos({ ...datos, derivacionId: e.target.value })}
-          >
-            <option value="">Ninguna</option>
-            {derivaciones.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.texto}
-              </option>
-            ))}
-          </select>
-        </div>
       )}
-      <div className="campo">
-        <label htmlFor="res-descripcion">Descripción (opcional)</label>
-        <textarea
-          id="res-descripcion"
-          maxLength={4000}
-          rows={2}
-          value={datos.descripcion}
-          onChange={(e) => setDatos({ ...datos, descripcion: e.target.value })}
+      {accion === 'derivacion' && (
+        <FormularioDerivacion
+          {...comun}
+          detalle={detalle}
+          onEnviar={(d) => void operar(() => registrarDerivacion(id, d), 'Derivación registrada.')}
         />
-      </div>
-      <div className="formulario__acciones">
-        <button type="submit" className="boton boton--primario" disabled={ocupado}>
-          Guardar respuesta
-        </button>
-        <button type="button" className="boton boton--secundario" onClick={onCancelar}>
-          Cancelar
-        </button>
-      </div>
-    </form>
-  );
-}
-
-function FormularioDocumento({
-  ocupado,
-  onCargar,
-}: Readonly<{ ocupado: boolean; onCargar: (archivo: File) => Promise<boolean> }>) {
-  const [archivo, setArchivo] = useState<File | null>(null);
-  return (
-    <form
-      className="formulario formulario--compacto"
-      aria-label="Adjuntar documento a la solicitud"
-      onSubmit={async (e: FormEvent<HTMLFormElement>) => {
-        e.preventDefault();
-        if (archivo && (await onCargar(archivo))) {
-          setArchivo(null);
-          e.currentTarget?.reset();
-        }
-      }}
-    >
-      <div className="campo">
-        <label htmlFor="sol-archivo">Documento</label>
-        <input
-          id="sol-archivo"
-          type="file"
-          required
-          onChange={(e) => setArchivo(e.target.files?.[0] ?? null)}
+      )}
+      {accion === 'respuesta' && (
+        <FormularioRespuesta
+          {...comun}
+          detalle={detalle}
+          onEnviar={(d) =>
+            void operar(() => registrarRespuestaExterna(id, d), 'Respuesta externa registrada.')
+          }
         />
-        <p className="campo__ayuda">
-          Formatos y tamaños según la política provisional de archivos (DEC-T-002).
-        </p>
-      </div>
-      <button type="submit" className="boton boton--secundario" disabled={ocupado || !archivo}>
-        Adjuntar
-      </button>
-    </form>
+      )}
+      {accion === 'requisitos' && requisitos && (
+        <FormularioRequisitos
+          {...comun}
+          detalle={detalle}
+          requisitos={requisitos.requisitos}
+          onEnviar={(r, observacion) =>
+            void operar(() => verificarRequisitos(id, r, observacion), 'Requisitos guardados.')
+          }
+        />
+      )}
+      {accion === 'determinacion' && (
+        <FormularioDeterminacion
+          {...comun}
+          detalle={detalle}
+          onEnviar={(d) =>
+            void operar(() => registrarDeterminacion(id, d), 'Resultado registrado.')
+          }
+        />
+      )}
+      {accion === 'corregir' && (
+        <FormularioCorreccion
+          {...comun}
+          detalle={detalle}
+          onEnviar={(d) => void operar(() => corregirSolicitud(id, d), 'Corrección registrada.')}
+        />
+      )}
+      {accion === 'anular' && (
+        <FormularioAnulacion
+          {...comun}
+          onEnviar={(motivo) =>
+            void operar(() => anularSolicitud(id, detalle.version, motivo), 'Solicitud anulada.')
+          }
+        />
+      )}
+      {accion === 'finalizar' && (
+        <FormularioCierre
+          {...comun}
+          onEnviar={(d) => void operar(() => finalizarSolicitud(id, d), 'Trámite finalizado.')}
+        />
+      )}
+      {accion === 'documentos' && configuracion && (
+        <FormularioDocumentos
+          {...comun}
+          configuracion={configuracion}
+          onEnviar={(archivos) => void adjuntar(archivos)}
+        />
+      )}
+    </div>
   );
 }

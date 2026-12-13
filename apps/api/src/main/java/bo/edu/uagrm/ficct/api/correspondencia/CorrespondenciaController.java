@@ -68,7 +68,9 @@ public class CorrespondenciaController {
       @RequestParam(defaultValue = "false") boolean soloAlertas,
       @RequestParam(defaultValue = "false") boolean soloSinRespuesta,
       @RequestParam(defaultValue = "0") int pagina,
-      @RequestParam(defaultValue = "20") int tamano) {
+      @RequestParam(defaultValue = "20") int tamano,
+      @AuthenticationPrincipal UsuarioAutenticado actor,
+      HttpServletRequest request) {
     return correspondencia.buscar(
         new Filtro(
             tipo,
@@ -78,7 +80,9 @@ public class CorrespondenciaController {
             soloAlertas,
             soloSinRespuesta,
             pagina,
-            tamano));
+            tamano),
+        actor,
+        request.getRemoteAddr());
   }
 
   /** Bandeja compartida de avisos; {@code asignadosAMi} filtra los del responsable en sesión. */

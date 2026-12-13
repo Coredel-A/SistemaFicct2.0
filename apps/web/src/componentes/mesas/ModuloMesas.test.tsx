@@ -463,6 +463,86 @@ describe('Incremento 4: mesas y cursos de verano', () => {
     expect(llamadas.some((l) => l.clave.includes('/api/ofertas'))).toBe(false);
   });
 
+  it('gestiona varias sesiones de a una, con resumen, avisos, errores y vista previa', async () => {
+    const usuario = userEvent.setup();
+    const llamadas = simularApi({
+      ...RUTAS_FORMULARIO,
+      'POST /api/mesas-cursos': () => ({ status: 201, body: DETALLE }),
+      'GET /api/mesas-cursos/3': () => ({ status: 200, body: DETALLE }),
+    });
+    renderConRuta(<ModuloMesas puedeRegistrar onSesionTerminada={vi.fn()} />, '/nueva');
+    await llenarCabecera(usuario);
+    await usuario.type(screen.getByLabelText('Hora de fin de la sesión 1'), '10:00');
+    await usuario.type(screen.getByLabelText('Aula de la sesión 1'), 'Aula ficticia');
+
+    // Al agregar se abre la nueva, con el foco en su materia, y la anterior queda resumida.
+    await usuario.click(screen.getByRole('button', { name: 'Agregar sesión' }));
+    expect(screen.getByLabelText('Materia de la sesión 2')).toHaveFocus();
+    expect(screen.queryByLabelText('Materia de la sesión 1')).not.toBeInTheDocument();
+    const primera = screen.getByRole('button', { name: /^Sesión 1/ });
+    expect(primera).toHaveAttribute('aria-expanded', 'false');
+    expect(primera).toHaveTextContent('PRB-101 · Materia uno');
+    expect(primera).toHaveTextContent('Lun 14/12/2026 · 08:00–10:00 · sin docentes');
+    expect(primera).toHaveTextContent('Advertencia');
+    expect(screen.getByRole('button', { name: /^Sesión 2.*Pendiente/ })).toBeInTheDocument();
+
+    // Registrar con datos incompletos no envía nada: abre la sesión y señala el campo.
+    await usuario.click(primera);
+    await usuario.click(screen.getByRole('button', { name: 'Registrar' }));
+    expect(llamadas.some((l) => l.clave.startsWith('POST'))).toBe(false);
+    const materia = screen.getByLabelText('Materia de la sesión 2');
+    expect(materia).toHaveFocus();
+    expect(materia).toHaveAccessibleDescription('Elija la materia.');
+    expect(screen.getByRole('button', { name: /^Sesión 2.*Error/ })).toBeInTheDocument();
+
+    // Misma aula a la misma hora: avisa y deja registrar.
+    await usuario.selectOptions(materia, 'PRB-201');
+    await usuario.type(screen.getByLabelText('Fecha de la sesión 2'), '2026-12-14');
+    await usuario.type(screen.getByLabelText('Hora de inicio de la sesión 2'), '07:00');
+    await usuario.type(screen.getByLabelText('Hora de fin de la sesión 2'), '09:00');
+    await usuario.type(screen.getByLabelText('Aula de la sesión 2'), 'aula ficticia');
+    expect(screen.getByRole('list', { name: 'Avisos de la sesión 1' })).toHaveTextContent(
+      'Choca con el horario de la sesión 2: aula «Aula ficticia».',
+    );
+
+    // La vista previa acompaña los cambios y sigue el orden de la lista.
+    await usuario.click(screen.getByRole('button', { name: 'Ver vista previa' }));
+    const filas = () =>
+      within(screen.getByRole('article'))
+        .getAllByRole('row')
+        .slice(1)
+        .map((x) => x.textContent);
+    expect(filas()[0]).toContain('Materia uno');
+    await usuario.click(screen.getByRole('button', { name: 'Ordenar por fecha y hora' }));
+    expect(filas()[0]).toContain('Materia dos');
+    await usuario.click(screen.getByRole('button', { name: 'Ocultar vista previa' }));
+    expect(screen.queryByRole('article')).not.toBeInTheDocument();
+
+    // Quitar pide confirmación si hay datos; una sesión vacía se quita sin preguntar.
+    await usuario.click(screen.getByRole('button', { name: 'Agregar sesión' }));
+    await usuario.click(screen.getByRole('button', { name: 'Quitar sesión 3' }));
+    expect(screen.getByRole('heading', { name: 'Sesiones (2)' })).toBeInTheDocument();
+    await usuario.click(screen.getByRole('button', { name: 'Quitar sesión 1' }));
+    const confirmacion = await screen.findByRole('alertdialog');
+    await usuario.click(within(confirmacion).getByRole('button', { name: 'Quitar sesión' }));
+    expect(screen.getByRole('heading', { name: 'Sesiones (1)' })).toBeInTheDocument();
+
+    await usuario.click(screen.getByRole('button', { name: 'Registrar' }));
+    await screen.findByRole('heading', { name: 'Mesa examinadora · 2-2026 · versión 2' });
+    const envio = llamadas.find((l) => l.clave === 'POST /api/mesas-cursos');
+    expect((await datosEnviados(envio?.init)).sesiones).toEqual([
+      {
+        materiaSigla: 'PRB-101',
+        fecha: '2026-12-14',
+        horaInicio: '08:00',
+        horaFin: '10:00',
+        aula: 'Aula ficticia',
+        aplicaA: 'TODOS',
+        docenteIds: [],
+      },
+    ]);
+  });
+
   it('la mesa extraordinaria exige adjuntar el documento que la autoriza', async () => {
     const usuario = userEvent.setup();
     const llamadas = simularApi({

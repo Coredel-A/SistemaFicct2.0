@@ -56,6 +56,7 @@ class MigracionV5Tests {
 
         Flyway.configure()
             .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+            .target("5")
             .load()
             .migrate();
 

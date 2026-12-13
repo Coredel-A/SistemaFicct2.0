@@ -13,20 +13,33 @@
 
 ## POA (MOD-11)
 
+Otra unidad elabora el POA; la Dirección lo recibe, lo firma y lo guarda aquí. El sistema no planifica ni calcula el POA: lee el documento, guarda los datos comprobados y los compara entre años.
+
+- **Documentos:**
+  - Dos tipos de PDF por gestión: **digital** (el archivo entregado) y **firmado** (el escaneo con firmas). Para registrar hace falta al menos uno; el otro puede agregarse después.
+  - Un documento nuevo del mismo tipo se suma y se muestra el último. Ninguno se reemplaza ni se borra.
+- **Lectura (`POST /api/poa/lectura`):**
+  - Si el PDF tiene texto, se usa ese texto. Si es un escaneo, se lee con el servicio OCR local (`POST /v1/tablas`, hasta 30 páginas).
+  - Se buscan el año, el presupuesto total, la tabla de actividades (código, actividad, indicador, meta, responsable y presupuesto) y la tabla de partidas de gasto.
+  - Las columnas se reconocen por su encabezado y la tabla debe tener líneas dibujadas.
+  - La lectura no guarda nada. El Director comprueba los datos junto al PDF, los corrige y registra. También puede escribirlos a mano si el OCR está deshabilitado o no reconoce el documento.
 - **Gestión:**
-  - Campos: año único, presupuesto total, PDF oficial de respaldo y observación opcional, más sus actividades.
-  - Cada actividad lleva descripción, meta y presupuesto asignado.
-  - La gestión se registra completa y no se modifica.
+  - Campos: año único, presupuesto total, observación opcional, actividades y partidas de gasto opcionales.
+  - De cada actividad son obligatorios la descripción y el presupuesto. El código, el indicador, la meta y el responsable son opcionales.
+  - La gestión se registra completa y sus datos no se modifican.
 - **Avance:**
   - Por actividad: fecha de corte, porcentaje de avance físico, monto ejecutado acumulado, estado (pendiente, en curso o cumplida), observación y PDF opcional.
   - Cada avance se agrega al historial y el último es el vigente.
-- **Comparación:**
+- **Análisis (`GET /api/poa/reporte`):**
   - Por gestión: presupuesto total, asignado y ejecutado, porcentaje de ejecución, avance físico promedio, y actividades cumplidas, en curso y pendientes.
-  - El sistema no calcula ni reemplaza la contabilidad.
+  - Entre gestiones: cambio del presupuesto, actividad que concentra más, mayor cambio, actividades nuevas o retiradas y actividades que no llegaron a cumplirse.
+  - Una actividad se reconoce en otro año solo si tiene el mismo nombre.
+  - Describe lo registrado. No hay pronósticos (DEC-T-006).
 - **Acceso:**
   - Los tres perfiles consultan.
-  - Solo el Director ve montos y el PDF (permiso `VER_MONTOS_POA`); para los demás la API devuelve los montos vacíos.
-  - Solo el Director registra la gestión y los avances.
+  - Solo el Director ve montos, partidas y documentos (permiso `VER_MONTOS_POA`); para los demás la API no los devuelve.
+  - Solo el Director lee documentos, registra la gestión, agrega documentos y registra avances.
+- **Auditoría:** quedan registradas la lectura y la incorporación de cada documento, además del registro y los avances.
 
 ## Memoria institucional (MOD-12)
 
@@ -60,20 +73,22 @@
 ### POA
 
 - **Usuario y tarea principal:**
-  - El Director carga el POA firmado de cada gestión y registra su avance.
-  - Coordinación y Secretaría consultan las actividades.
-  - Pregunta principal: ¿cómo va la gestión y cómo se compara con las anteriores?
+  - El Director sube el POA que recibió, comprueba lo leído y ve cómo cambia entre años.
+  - Coordinación y Secretaría consultan las actividades y su avance.
+  - Pregunta principal: ¿qué dice el POA de este año y qué cambió frente a los anteriores?
 - **Volumen esperado:** una gestión por año (decenas en total) y por confirmar actividades por gestión (estimado: decenas).
-- **Patrón:** P1, con la comparación como tabla principal, y P2 para el detalle de la gestión.
+- **Patrón:** P1 para el análisis, P6 para comprobar la lectura junto al original y P2 para el detalle.
 - **Estructura:**
-  - Lista: encabezado con «Registrar POA» y una tabla comparativa por año, con columnas de montos solo para el Director.
-  - Detalle: encabezado con indicadores (actividades, cumplidas, avance promedio y ejecución para el Director), tabla de actividades con su avance vigente y datos del registro con el PDF al lado.
+  - Análisis (entrada del módulo): indicadores de la última gestión, «Lo más destacado», gráficos de presupuesto, avance y partidas, comparación por gestión y actividades a lo largo de los años. Con más de cinco gestiones aparece un selector de periodo.
+  - Registrar POA: documento, datos leídos y PDF a la vista mientras se comprueba. La suma de actividades y partidas se compara con el total.
+  - Detalle: indicadores y pestañas Actividades, Distribución y Documentos.
 - **Acción principal:**
-  - Lista: «Registrar POA», en página propia porque lleva actividades.
+  - Análisis: «Registrar POA», en página propia.
   - Detalle: «Registrar avance» por actividad, en cajón.
-- **Acción secundaria:** «Historial» de cada actividad, en cajón.
-- **Estados propios:** sin montos para quien no es Director, con una nota que lo explica.
-- **Componentes comunes:** EncabezadoPagina, TablaDatos, Indicador, Datos, Etiqueta, CajonFormulario, Campo, Cajon y EstadoVacio.
+- **Acciones secundarias:** «Historial» de cada actividad, y descargar o agregar documentos.
+- **Gráficos:** propios, en HTML y CSS. Dos colores comprobados para daltonismo, leyenda, cifra sobre la barra y detalle con cursor o teclado. Cada gráfico tiene su tabla equivalente.
+- **Estados propios:** sin POA registrados; documento no reconocido; lectura deshabilitada u ocupada; gestión sin avances; sin montos para quien no es Director, con una nota que lo explica.
+- **Componentes comunes:** EncabezadoPagina, TablaDatos, Indicador, Pestanas, Etiqueta, CajonFormulario, Campo, Cajon y EstadoVacio.
 - **Excepciones:** ninguna.
 
 ### Memoria institucional
@@ -110,12 +125,18 @@
 
 - El formulario o QR que llenarían los propios asistentes necesita una página pública sin cuenta, que el alcance actual no prevé.
 - Enlace con el registro central de estudiantes, cuando exista (Incremento 3).
-- Reformulación de un POA dentro de la misma gestión.
+- Reformulación o corrección de un POA ya registrado.
+- Formato real del POA de la carrera: no se dispone de ninguno. La lectura se preparó con los formularios de muestra de un POA público de otra institución y se probó solo con documentos ficticios.
+- Tablas sin líneas dibujadas: no se reconocen y los datos se escriben a mano.
+- Búsqueda por texto dentro del POA: su texto no se guarda.
 - Envío de certificados.
 - Carga en producción, que depende de la primera prueba de restauración.
 
 ## Pruebas
 
-- API: `PoaTests` (4) y `MemoriaInstitucionalTests` (8): matriz, registro y avances del POA, montos y PDF ocultos para Coordinación y Secretaría, gestión duplicada, titulados (acta obligatoria, duplicado, número de título una vez, resumen), trabajos (estudiante requerido salvo investigación docente, estados), pasantías (flujo, carta del Director obligatoria, visto bueno solo del Director), eventos (asistente único por correo, certificado vinculado a un asistente, meta mensual) y solo inserción.
-- Web: `ModuloPoa.test.tsx` (3) y `ModuloMemoria.test.tsx` (5).
-- CA-16: revisión en navegador como Coordinación y Secretaría, a 1366 y 420 px, con datos ficticios.
+- API: `PoaTests`, `LecturaPoaTests`, `LectorPoaTests` y `MemoriaInstitucionalTests` (8): matriz, registro y avances del POA, montos y PDF ocultos para Coordinación y Secretaría, gestión duplicada, lectura que no guarda nada, dos tipos de documento, partidas y reporte sin montos, titulados (acta obligatoria, duplicado, número de título una vez, resumen), trabajos (estudiante requerido salvo investigación docente, estados), pasantías (flujo, carta del Director obligatoria, visto bueno solo del Director), eventos (asistente único por correo, certificado vinculado a un asistente, meta mensual) y solo inserción.
+- Servicio OCR: `tests/test_tablas.py`.
+- Web: `ModuloPoa.test.tsx` (8) y `ModuloMemoria.test.tsx` (5).
+- Datos ficticios para probar: `datos-prueba/poa` (ver el [README](../../README.md)).
+- CA-16 del POA (2026-12-12): recorrido en Chrome como Director y Secretaría a 1366 px, y como Director a 420 px, con lectura real de un PDF digital y de un escaneo ficticios. Cumple.
+- CA-16 inicial: revisión en navegador como Coordinación y Secretaría, a 1366 y 420 px, con datos ficticios.

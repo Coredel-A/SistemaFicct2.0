@@ -9,26 +9,41 @@ import {
 } from '../../api/malla.ts';
 import {
   datosTipo,
-  ETIQUETA_APLICA_A,
   obtenerConfiguracionDocumentoMesas,
   registrarMesa,
   registrarVersionMesa,
-  type AplicaA,
   type ConfiguracionDocumentoMesas,
   type DetalleMesaCurso,
   type NuevaSesionMesa,
   type TipoMesaCurso,
 } from '../../api/mesas.ts';
 import { tamano } from '../../formato.ts';
+import { Campo, Datos, Etiqueta } from '../comunes.tsx';
 import EncabezadoPagina, { type Miga } from '../EncabezadoPagina.tsx';
 import MensajeError from '../MensajeError.tsx';
 import { useAvisoCambios } from '../navegacion.tsx';
-import { hora, minutos } from '../oferta/horario.ts';
 import { useManejoErrores } from '../useManejoErrores.ts';
-import BuscadorDocentes, { type OpcionDocente } from '../BuscadorDocentes.tsx';
-import { diaSemanaDe, nombreDiaDe } from './fechas.ts';
+import { useNotificar } from '../useNotificar.ts';
+import EditorSesiones from './EditorSesiones.tsx';
 import type { DatosImprimibles } from './imprimible.ts';
-import VistaImprimible from './VistaImprimible.tsx';
+import PanelVistaPrevia from './PanelVistaPrevia.tsx';
+import {
+  nuevaSesion,
+  resumenEstados,
+  revisar,
+  sesionesDesde,
+  type SesionEditable,
+} from './sesiones.ts';
+
+/** Ancho desde el que el documento cabe junto a las sesiones (el mismo de `index.css`). */
+const ANCHO_DOS_COLUMNAS = 1100;
+
+/** Situación de la vista previa y la clase que distribuye la pantalla. */
+const DISTRIBUCION = {
+  OCULTA: 'mesa-trabajo',
+  AL_LADO: 'mesa-trabajo mesa-trabajo--al-lado',
+  AMPLIADA: 'mesa-trabajo',
+};
 
 interface Props {
   tipo: TipoMesaCurso;
@@ -38,45 +53,6 @@ interface Props {
   onCancelar: () => void;
   migas?: Miga[];
   onSesionTerminada: (error: ErrorApi) => void;
-}
-
-interface SesionEditable {
-  clave: string;
-  materiaSigla: string;
-  fecha: string;
-  horaInicio: string;
-  horaFin: string;
-  aula: string;
-  aplicaA: AplicaA;
-  docentes: OpcionDocente[];
-}
-
-let siguienteClave = 0;
-const nuevaClave = () => `m${++siguienteClave}`;
-
-const nuevaSesion = (): SesionEditable => ({
-  clave: nuevaClave(),
-  materiaSigla: '',
-  fecha: '',
-  horaInicio: '',
-  horaFin: '',
-  aula: '',
-  aplicaA: 'TODOS',
-  docentes: [],
-});
-
-/** Copia las sesiones de la versión mostrada; se registrarán como una versión nueva. */
-function sesionesDesde(base: DetalleMesaCurso | undefined): SesionEditable[] {
-  return (base?.seleccionada.sesiones ?? []).map((s) => ({
-    clave: nuevaClave(),
-    materiaSigla: s.materiaSigla,
-    fecha: s.fecha ?? '',
-    horaInicio: s.horaInicio ? hora(s.horaInicio) : '',
-    horaFin: s.horaFin ? hora(s.horaFin) : '',
-    aula: s.aula ?? '',
-    aplicaA: s.aplicaA,
-    docentes: s.docentes.map((d) => ({ id: d.id, nombreCompleto: d.nombreCompleto })),
-  }));
 }
 
 /**
@@ -112,7 +88,14 @@ export default function FormularioMesa({
   // Al copiar una versión se comprueba qué docentes siguen activos; los demás se quitan.
   const [docentesRevisados, setDocentesRevisados] = useState(!base);
   const [quitados, setQuitados] = useState(0);
-  const [previa, setPrevia] = useState(false);
+  const [abierta, setAbierta] = useState<string | undefined>(() => sesiones[0]?.clave);
+  const [enfocar, setEnfocar] = useState<{ clave: string }>();
+  // Desde el primer intento de registrar, lo que falta se marca como error.
+  const [intento, setIntento] = useState(false);
+  const [previa, setPrevia] = useState<keyof typeof DISTRIBUCION>(() =>
+    window.innerWidth >= ANCHO_DOS_COLUMNAS ? 'AL_LADO' : 'OCULTA',
+  );
+  const notificar = useNotificar();
   const [enviando, setEnviando] = useState(false);
   const { error, setError, manejar } = useManejoErrores(onSesionTerminada);
   const [sesionesIniciales] = useState(() => JSON.stringify(sesiones));
@@ -179,19 +162,21 @@ export default function FormularioMesa({
     '';
   const cargaDeshabilitada = flujo.exigeDocumento && configuracion?.cargaHabilitada === false;
 
-  function cambiar(clave: string, cambio: Partial<SesionEditable>) {
-    setSesiones((ss) => ss.map((s) => (s.clave === clave ? { ...s, ...cambio } : s)));
+  const revisiones = revisar(sesiones, {
+    exigeHorario: flujo.exigeHorario,
+    siglas: materias && new Set(porSigla.keys()),
+    intento,
+  });
+
+  /** Corregir retira la lista de errores anterior; lo que siga mal queda señalado en su campo. */
+  function cambiarSesiones(cambio: (ss: SesionEditable[]) => SesionEditable[]) {
+    setSesiones(cambio);
+    setError(undefined);
   }
 
-  function ordenarPorFecha() {
-    setSesiones((ss) =>
-      [...ss].sort(
-        (a, b) =>
-          a.fecha.localeCompare(b.fecha) ||
-          a.horaInicio.localeCompare(b.horaInicio) ||
-          a.materiaSigla.localeCompare(b.materiaSigla),
-      ),
-    );
+  function abrirYEnfocar(clave: string) {
+    setAbierta(clave);
+    setEnfocar({ clave });
   }
 
   function problemas(): string[] {
@@ -201,19 +186,7 @@ export default function FormularioMesa({
     }
     sesiones.forEach((s, i) => {
       const nombre = `Sesión ${i + 1}${s.materiaSigla ? ` (${s.materiaSigla})` : ''}`;
-      if (!s.materiaSigla) lista.push(`${nombre}: elija la materia.`);
-      else if (materias && !porSigla.has(s.materiaSigla.toUpperCase())) {
-        lista.push(`${nombre}: la materia no pertenece a la malla.`);
-      }
-      if ((flujo.exigeHorario || s.fecha) && diaSemanaDe(s.fecha) === null) {
-        lista.push(`${nombre}: indique una fecha válida.`);
-      }
-      if (!s.horaInicio && (flujo.exigeHorario || s.horaFin)) {
-        lista.push(`${nombre}: indique la hora de inicio.`);
-      }
-      if (s.horaInicio && s.horaFin && minutos(s.horaFin) <= minutos(s.horaInicio)) {
-        lista.push(`${nombre}: la hora de fin debe ser posterior a la de inicio.`);
-      }
+      for (const p of revisiones.get(s.clave)?.problemas ?? []) lista.push(`${nombre}: ${p.texto}`);
     });
     return lista;
   }
@@ -234,6 +207,12 @@ export default function FormularioMesa({
     const detalles = problemas();
     if (detalles.length > 0) {
       setError({ mensaje: 'Revise los datos antes de registrar.', detalles });
+      setIntento(true);
+      const primera = sesiones.find((s) => revisiones.get(s.clave)?.problemas.length);
+      if (primera) {
+        if (previa === 'AMPLIADA') setPrevia('AL_LADO');
+        abrirYEnfocar(primera.clave);
+      }
       return;
     }
     const datosSesiones: NuevaSesionMesa[] = sesiones.map((s) => ({
@@ -268,6 +247,11 @@ export default function FormularioMesa({
             documento,
           );
       liberar();
+      notificar(
+        base
+          ? `Versión ${registrado.registro.ultimaVersion} registrada como borrador.`
+          : `${flujo.nombre}: registro guardado como borrador.`,
+      );
       onRegistrada(registrado);
     } catch (err) {
       manejar(err);
@@ -303,6 +287,7 @@ export default function FormularioMesa({
       {aviso}
       <EncabezadoPagina
         migas={migas}
+        sobretitulo={<Etiqueta tono="neutra">Borrador sin registrar</Etiqueta>}
         titulo={
           base
             ? `Registrar versión nueva: ${minusculas} ${base.registro.periodo}`
@@ -323,12 +308,25 @@ export default function FormularioMesa({
       )}
 
       <form className="mesa-registro" onSubmit={enviar}>
-        <div className="tarjeta formulario formulario--ancho">
+        <section className="tarjeta mesa-general" aria-labelledby="titulo-general">
+          <h2 id="titulo-general">Información general</h2>
+          {base && (
+            <Datos
+              columnas
+              filas={[
+                ['Periodo', base.registro.periodo],
+                ['Carrera', base.registro.carreraNombre],
+                [
+                  'Versión de malla',
+                  `${base.registro.carreraCodigo} · versión ${base.registro.mallaNumero}`,
+                ],
+              ]}
+            />
+          )}
           <div className="rejilla-campos">
             {!base && (
               <>
-                <div className="campo">
-                  <label htmlFor="mesa-periodo">Periodo</label>
+                <Campo id="mesa-periodo" etiqueta="Periodo">
                   <input
                     id="mesa-periodo"
                     required
@@ -337,9 +335,8 @@ export default function FormularioMesa({
                     value={periodo}
                     onChange={(e) => setPeriodo(e.target.value)}
                   />
-                </div>
-                <div className="campo">
-                  <label htmlFor="mesa-malla">Versión de malla</label>
+                </Campo>
+                <Campo id="mesa-malla" etiqueta="Versión de malla" ayuda={carreraNombre}>
                   <select
                     id="mesa-malla"
                     required
@@ -353,7 +350,7 @@ export default function FormularioMesa({
                       </option>
                     ))}
                   </select>
-                </div>
+                </Campo>
               </>
             )}
             {base && (
@@ -379,7 +376,10 @@ export default function FormularioMesa({
                   type="file"
                   disabled={cargaDeshabilitada}
                   accept={configuracion?.extensiones.map((x) => `.${x}`).join(',')}
-                  onChange={(e) => setDocumento(e.target.files?.[0])}
+                  onChange={(e) => {
+                    setDocumento(e.target.files?.[0]);
+                    setError(undefined);
+                  }}
                 />
                 <span className="campo__ayuda">
                   Documento donde se autoriza la {minusculas}
@@ -394,180 +394,59 @@ export default function FormularioMesa({
                 {cargaDeshabilitada && (
                   <p className="campo__aviso" role="alert">
                     La carga de documentos está deshabilitada hasta aprobar la retención y los
-                    respaldos (DEC-T-002); por ahora no se puede registrar este proceso.
+                    respaldos; por ahora no se puede registrar este proceso.
                   </p>
                 )}
               </div>
             )}
           </div>
+        </section>
+
+        <div className={DISTRIBUCION[previa]}>
+          <div hidden={previa === 'AMPLIADA'}>
+            <EditorSesiones
+              sesiones={sesiones}
+              onCambiar={cambiarSesiones}
+              revisiones={revisiones}
+              abierta={abierta}
+              onAbrir={setAbierta}
+              enfocar={enfocar}
+              onEnfocar={abrirYEnfocar}
+              intento={intento}
+              exigeHorario={flujo.exigeHorario}
+              mallaElegida={mallaId !== ''}
+              materias={materias}
+              previaVisible={previa !== 'OCULTA'}
+              onAlternarPrevia={() => setPrevia((x) => (x === 'OCULTA' ? 'AL_LADO' : 'OCULTA'))}
+            />
+          </div>
+          {previa !== 'OCULTA' && (
+            <PanelVistaPrevia
+              datos={imprimibles}
+              resaltada={abierta}
+              ampliada={previa === 'AMPLIADA'}
+              onAmpliar={() => setPrevia((x) => (x === 'AMPLIADA' ? 'AL_LADO' : 'AMPLIADA'))}
+            />
+          )}
         </div>
 
-        <div className="seccion__encabezado seccion__encabezado--acciones">
-          <h2>Sesiones ({sesiones.length})</h2>
-          <button
-            type="button"
-            className="boton boton--secundario"
-            disabled={sesiones.length < 2}
-            onClick={ordenarPorFecha}
-          >
-            Ordenar por fecha y hora
-          </button>
-        </div>
-        {!mallaId && (
-          <p className="nota">Elija primero la versión de malla para ver las materias.</p>
-        )}
-
-        {sesiones.map((s, i) => {
-          const nombre = `sesión ${i + 1}`;
-          const materia = porSigla.get(s.materiaSigla.toUpperCase());
-          return (
-            <fieldset key={s.clave} className="tarjeta mesa-sesion">
-              <legend>
-                Sesión {i + 1}
-                {materia ? ` · ${materia.sigla} · ${materia.nombre}` : ''}
-              </legend>
-              <div className="mesa-sesion__campos">
-                <div className="campo">
-                  <label htmlFor={`${s.clave}-materia`}>Materia</label>
-                  <select
-                    id={`${s.clave}-materia`}
-                    aria-label={`Materia de la ${nombre}`}
-                    value={s.materiaSigla}
-                    disabled={!materias}
-                    onChange={(e) => cambiar(s.clave, { materiaSigla: e.target.value })}
-                  >
-                    <option value="">{materias ? 'Elija una materia' : 'Cargando…'}</option>
-                    {materias?.map((m) => (
-                      <option key={m.id} value={m.sigla}>
-                        {m.sigla} · {m.nombre}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="campo">
-                  <label htmlFor={`${s.clave}-fecha`}>
-                    Fecha{flujo.exigeHorario ? '' : ' (opcional)'}
-                  </label>
-                  <input
-                    id={`${s.clave}-fecha`}
-                    type="date"
-                    aria-label={`Fecha de la ${nombre}`}
-                    value={s.fecha}
-                    onChange={(e) => cambiar(s.clave, { fecha: e.target.value })}
-                  />
-                  <span className="campo__ayuda" aria-live="polite">
-                    {nombreDiaDe(s.fecha)
-                      ? `Día: ${nombreDiaDe(s.fecha)} (según la fecha)`
-                      : 'El día se deriva de la fecha.'}
-                  </span>
-                </div>
-                <div className="campo">
-                  <label htmlFor={`${s.clave}-inicio`}>
-                    Hora de inicio{flujo.exigeHorario ? '' : ' (opcional)'}
-                  </label>
-                  <input
-                    id={`${s.clave}-inicio`}
-                    type="time"
-                    step={300}
-                    aria-label={`Hora de inicio de la ${nombre}`}
-                    value={s.horaInicio}
-                    onChange={(e) => cambiar(s.clave, { horaInicio: e.target.value })}
-                  />
-                </div>
-                <div className="campo">
-                  <label htmlFor={`${s.clave}-fin`}>Hora de fin (opcional)</label>
-                  <input
-                    id={`${s.clave}-fin`}
-                    type="time"
-                    step={300}
-                    aria-label={`Hora de fin de la ${nombre}`}
-                    value={s.horaFin}
-                    onChange={(e) => cambiar(s.clave, { horaFin: e.target.value })}
-                  />
-                </div>
-                <div className="campo">
-                  <label htmlFor={`${s.clave}-aula`}>Aula (opcional)</label>
-                  <input
-                    id={`${s.clave}-aula`}
-                    maxLength={100}
-                    aria-label={`Aula de la ${nombre}`}
-                    value={s.aula}
-                    onChange={(e) => cambiar(s.clave, { aula: e.target.value })}
-                  />
-                </div>
-                <fieldset className="campo mesa-sesion__aplica">
-                  <legend>Dirigida a</legend>
-                  {(['TODOS', 'REPITENTES'] as AplicaA[]).map((valor) => (
-                    <label key={valor} className="casilla">
-                      <input
-                        type="radio"
-                        name={`${s.clave}-aplica`}
-                        aria-label={`${ETIQUETA_APLICA_A[valor]} en la ${nombre}`}
-                        checked={s.aplicaA === valor}
-                        onChange={() => cambiar(s.clave, { aplicaA: valor })}
-                      />
-                      {ETIQUETA_APLICA_A[valor]}
-                    </label>
-                  ))}
-                </fieldset>
-              </div>
-
-              <div className="campo mesa-sesion__docentes">
-                <span className="mesa-sesion__etiqueta">Docentes</span>
-                <BuscadorDocentes
-                  elegidos={s.docentes}
-                  onCambiar={(elegidos) => cambiar(s.clave, { docentes: elegidos })}
-                  etiqueta={`Docentes de la ${nombre}`}
-                />
-              </div>
-
-              <div className="oferta-grupo__acciones">
-                <button
-                  type="button"
-                  className="boton boton--peligro boton--pequeno"
-                  onClick={() => setSesiones((ss) => ss.filter((x) => x.clave !== s.clave))}
-                >
-                  Quitar sesión <span className="solo-lector">{i + 1}</span>
-                </button>
-              </div>
-            </fieldset>
-          );
-        })}
-        <div>
-          <button
-            type="button"
-            className="boton boton--secundario"
-            disabled={sesiones.length >= 300}
-            onClick={() => setSesiones((ss) => [...ss, nuevaSesion()])}
-          >
-            Agregar sesión
-          </button>
-        </div>
-
-        <div className="tarjeta">
-          <button
-            type="button"
-            className="boton boton--secundario"
-            aria-expanded={previa}
-            onClick={() => setPrevia((v) => !v)}
-          >
-            {previa ? 'Ocultar vista previa' : 'Ver vista previa'}
-          </button>
-          {previa && <VistaImprimible datos={imprimibles} />}
-        </div>
-
-        <MensajeError error={error} />
-        <div className="formulario__acciones">
-          <button
-            type="submit"
-            className="boton boton--primario"
-            disabled={enviando || cargaDeshabilitada}
-          >
-            {enviando ? 'Registrando…' : base ? 'Registrar versión nueva' : 'Registrar'}
-          </button>
-          <button type="button" className="boton boton--secundario" onClick={onCancelar}>
-            Cancelar
-          </button>
+        <div className="barra-registro">
+          <MensajeError error={error} />
+          <p className="nota" aria-live="polite">
+            {sesiones.length === 0 ? 'Sin sesiones' : resumenEstados(revisiones.values())}
+          </p>
+          <div className="formulario__acciones">
+            <button
+              type="submit"
+              className="boton boton--primario"
+              disabled={enviando || cargaDeshabilitada}
+            >
+              {enviando ? 'Registrando…' : base ? 'Registrar versión nueva' : 'Registrar'}
+            </button>
+            <button type="button" className="boton boton--secundario" onClick={onCancelar}>
+              Cancelar
+            </button>
+          </div>
         </div>
       </form>
     </div>

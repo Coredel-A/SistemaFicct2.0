@@ -1,6 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { DetalleMalla, MateriaMalla, RelacionMalla } from '../../api/malla.ts';
 import {
   disenarMalla,
   prerrequisitosPorMateria,
@@ -9,18 +8,14 @@ import {
   type Caja,
   type Punto,
 } from './disenoMalla.ts';
+import type { Enlace, Malla, Nodo } from './modeloMalla.ts';
 import VistaMalla from './VistaMalla.tsx';
 
 /** Incremento 4, MOD-08: interacción y trazado de la malla. Datos ficticios. */
 
-function materia(
-  id: number,
-  sigla: string,
-  semestre: number | null,
-  electiva = false,
-): MateriaMalla {
+function materia(_id: number, sigla: string, semestre: number | null, electiva = false): Nodo {
   return {
-    id,
+    clave: sigla,
     sigla,
     nombre: `Materia ficticia ${sigla}`,
     semestre,
@@ -29,7 +24,7 @@ function materia(
   };
 }
 
-const MATERIAS: MateriaMalla[] = [
+const MATERIAS: Nodo[] = [
   materia(1, 'PRB-101', 1),
   materia(2, 'PRB-102', 1),
   materia(3, 'PRB-201', 2),
@@ -38,42 +33,16 @@ const MATERIAS: MateriaMalla[] = [
   materia(6, 'PRB-E01', null, true),
 ];
 
-const RELACIONES: RelacionMalla[] = [
-  { id: 1, tipo: 'PRERREQUISITO', origen: 'PRB-101', destino: 'PRB-201', nota: null },
-  { id: 2, tipo: 'PRERREQUISITO', origen: 'PRB-102', destino: 'PRB-201', nota: null },
-  { id: 3, tipo: 'PRERREQUISITO', origen: 'PRB-201', destino: 'PRB-301', nota: null },
-  { id: 4, tipo: 'PRERREQUISITO', origen: 'PRB-101', destino: 'PRB-301', nota: null },
-  { id: 5, tipo: 'PRERREQUISITO', origen: 'PRB-102', destino: 'PRB-202', nota: null },
+const RELACIONES: Enlace[] = [
+  { origen: 'PRB-101', destino: 'PRB-201' },
+  { origen: 'PRB-102', destino: 'PRB-201' },
+  { origen: 'PRB-201', destino: 'PRB-301' },
+  { origen: 'PRB-101', destino: 'PRB-301' },
+  { origen: 'PRB-102', destino: 'PRB-202' },
 ];
 
-function detalle(materias = MATERIAS, relaciones = RELACIONES): DetalleMalla {
-  return {
-    vigencias: [],
-    version: {
-      vigente: false,
-      id: 1,
-      carreraCodigo: 'PRB',
-      carreraNombre: 'Carrera ficticia',
-      planCodigo: null,
-      numero: 1,
-      fuente: 'Documento ficticio',
-      vigenteDesde: null,
-      observacion: null,
-      basadaEnId: null,
-      basadaEnNumero: null,
-      duracionAnios: null,
-      cantidadSemestres: null,
-      documento: null,
-      materias: materias.length,
-      electivas: materias.filter((m) => m.electiva).length,
-      relaciones: relaciones.length,
-      registradoEn: '2026-12-09T12:00:00Z',
-      registradoPor: { id: 1, nombreCompleto: 'Persona ficticia' },
-    },
-    materias,
-    relaciones,
-    aviso: 'Aviso ficticio',
-  };
+function malla(materias = MATERIAS, relaciones = RELACIONES): Malla {
+  return { materias, relaciones, semestres: null };
 }
 
 const lineas = (c: HTMLElement) => [...c.querySelectorAll<SVGPathElement>('path[data-relacion]')];
@@ -110,25 +79,22 @@ function cruza(caja: Caja, a: { x: number; y: number }, b: { x: number; y: numbe
 describe('Incremento 4: trazado de la malla', () => {
   it('en una malla grande, cada relación se dibuja una vez y ninguna línea atraviesa tarjetas', () => {
     const azar = aleatorio(42);
-    const materias: MateriaMalla[] = [];
+    const materias: Nodo[] = [];
     for (let s = 1; s <= 12; s++) {
       for (let i = 0; i < 8; i++) materias.push(materia(materias.length + 1, `S${s}-${i}`, s));
     }
     for (let i = 0; i < 10; i++) materias.push(materia(materias.length + 1, `E-${i}`, null, true));
-    const relaciones: RelacionMalla[] = [];
+    const relaciones: Enlace[] = [];
     while (relaciones.length < 450) {
-      const a = materias[Math.floor(azar() * materias.length)] as MateriaMalla;
-      const b = materias[Math.floor(azar() * materias.length)] as MateriaMalla;
+      const a = materias[Math.floor(azar() * materias.length)] as Nodo;
+      const b = materias[Math.floor(azar() * materias.length)] as Nodo;
       relaciones.push({
-        id: relaciones.length + 1,
-        tipo: 'PRERREQUISITO',
         origen: a.sigla,
         destino: b.sigla,
-        nota: null,
       });
     }
     // Duplicado explícito: el mismo par registrado dos veces se dibuja una sola vez.
-    relaciones.push({ ...(relaciones[0] as RelacionMalla), id: 999 });
+    relaciones.push({ ...(relaciones[0] as Enlace) });
 
     const diseno = disenarMalla(materias, relaciones);
     const unicas = relacionesUnicas(materias, relaciones);
@@ -155,24 +121,24 @@ describe('Incremento 4: trazado de la malla', () => {
     }
   });
 
-  it('no dibuja líneas duplicadas aunque la versión repita un par', () => {
-    const conDuplicado = [...RELACIONES, { ...(RELACIONES[0] as RelacionMalla), id: 99 }];
-    const { container } = render(<VistaMalla detalle={detalle(MATERIAS, conDuplicado)} />);
+  it('no dibuja líneas duplicadas aunque la versión repita un par', async () => {
+    const conDuplicado = [...RELACIONES, { ...(RELACIONES[0] as Enlace) }];
+    const { container } = render(<VistaMalla malla={malla(MATERIAS, conDuplicado)} />);
     expect(lineas(container)).toHaveLength(RELACIONES.length);
     // La tabla resume una fila por materia, sin repetir el par duplicado.
-    const tabla = screen.getByRole('table', { name: 'Prerrequisitos registrados (3 materias)' });
-    const fila = within(tabla).getByRole('rowheader', { name: /Materia ficticia PRB-101/ })
-      .parentElement as HTMLElement;
-    expect(within(fila).getByRole('cell')).toHaveTextContent(
-      /^Materia ficticia PRB-201 y Materia ficticia PRB-301$/,
-    );
+    await userEvent.setup().click(screen.getByRole('tab', { name: 'Prerrequisitos 3' }));
+    expect(
+      screen.getByRole('row', {
+        name: /Materia ficticia PRB-101.*Materia ficticia PRB-201 y Materia ficticia PRB-301$/,
+      }),
+    ).toBeInTheDocument();
   });
 });
 
 describe('Incremento 4: interacción con la malla', () => {
   it('al hacer clic, la materia queda seleccionada, sus relaciones se resaltan y el panel muestra el detalle', async () => {
     const usuario = userEvent.setup();
-    const { container } = render(<VistaMalla detalle={detalle()} />);
+    const { container } = render(<VistaMalla malla={malla()} />);
     expect(lineas(container).every((l) => l.getAttribute('data-estado') === 'normal')).toBe(true);
 
     await usuario.click(tarjeta('PRB-201'));
@@ -189,14 +155,14 @@ describe('Incremento 4: interacción con la malla', () => {
     const p = panel();
     expect(within(p).getByText('Materia ficticia PRB-201')).toBeInTheDocument();
     expect(within(p).getByText('2')).toBeInTheDocument();
-    expect(within(p).getByText('No')).toBeInTheDocument();
-    const previos = within(p).getByRole('list', { name: 'Prerrequisitos registrados' });
+    expect(within(p).getByText('Obligatoria')).toBeInTheDocument();
+    const previos = within(p).getByRole('list', { name: 'Prerrequisitos' });
     expect(within(previos).getAllByRole('button')).toHaveLength(2);
-    const siguientes = within(p).getByRole('list', { name: 'Figura como prerrequisito de' });
+    const siguientes = within(p).getByRole('list', { name: 'Es prerrequisito de' });
     expect(within(siguientes).getByRole('button', { name: /PRB-301/ })).toBeInTheDocument();
 
     // Ocultar las demás conexiones deja solo las de la seleccionada; luego se pueden volver a ver.
-    await usuario.click(screen.getByRole('checkbox', { name: 'Mostrar todas las conexiones' }));
+    await usuario.click(screen.getByRole('checkbox', { name: 'Conexiones' }));
     expect(
       lineas(container)
         .map((l) => l.getAttribute('data-relacion'))
@@ -204,13 +170,13 @@ describe('Incremento 4: interacción con la malla', () => {
     ).toEqual(['PRB-101>PRB-201', 'PRB-102>PRB-201', 'PRB-201>PRB-301']);
     await usuario.click(screen.getByRole('button', { name: 'Quitar selección' }));
     expect(lineas(container)).toHaveLength(0);
-    await usuario.click(screen.getByRole('checkbox', { name: 'Mostrar todas las conexiones' }));
+    await usuario.click(screen.getByRole('checkbox', { name: 'Conexiones' }));
     expect(lineas(container)).toHaveLength(RELACIONES.length);
   });
 
   it('con teclado: Tab abre el detalle, los enlaces del panel navegan y Esc quita la selección', async () => {
     const usuario = userEvent.setup();
-    render(<VistaMalla detalle={detalle()} />);
+    render(<VistaMalla malla={malla()} />);
 
     tarjeta('PRB-101').focus();
     await waitFor(() => expect(within(panel()).getByText('PRB-101')).toBeInTheDocument());
@@ -224,18 +190,18 @@ describe('Incremento 4: interacción con la malla', () => {
 
     await usuario.keyboard('{Escape}');
     expect(tarjeta('PRB-202')).toHaveAttribute('aria-pressed', 'false');
-    expect(within(panel()).getByText(/Seleccione una materia/)).toBeInTheDocument();
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
   });
 
   it('el tooltip del mouse es estable y se puede alcanzar; con toque no aparece pero se abre el detalle', async () => {
     const usuario = userEvent.setup();
-    render(<VistaMalla detalle={detalle()} />);
+    render(<VistaMalla malla={malla()} />);
 
     await usuario.hover(tarjeta('PRB-301'));
     const info = screen.getByRole('tooltip');
     expect(info).toHaveTextContent('Materia ficticia PRB-301');
     expect(info).toHaveTextContent('Semestre 3');
-    expect(info).toHaveTextContent('Prerrequisitos registrados: 2');
+    expect(info).toHaveTextContent('Prerrequisitos: 2');
     expect(tarjeta('PRB-301')).toHaveAttribute('aria-describedby', info.id);
 
     // Del puntero a la tarjeta informativa: no desaparece.
@@ -249,13 +215,13 @@ describe('Incremento 4: interacción con la malla', () => {
     fireEvent.pointerEnter(tarjeta('PRB-E01'), { pointerType: 'touch' });
     fireEvent.click(tarjeta('PRB-E01'));
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
-    expect(within(panel()).getByText(/Sí/)).toBeInTheDocument();
+    expect(within(panel()).getByText('Electiva')).toBeInTheDocument();
     expect(within(panel()).getByText('Sin semestre en la fuente')).toBeInTheDocument();
   });
 
   it('los controles de zoom cambian la escala y los filtros atenúan sin ocultar', async () => {
     const usuario = userEvent.setup();
-    const { container } = render(<VistaMalla detalle={detalle()} />);
+    const { container } = render(<VistaMalla malla={malla()} />);
     const zoom = screen.getByRole('status', { name: 'Nivel de zoom' });
     expect(zoom).toHaveTextContent('100%');
     await usuario.click(screen.getByRole('button', { name: 'Acercar' }));
@@ -297,20 +263,70 @@ describe('Incremento 4: tabla de prerrequisitos por materia', () => {
       materia(100 + i, `PRB-${String(i).padStart(3, '0')}`, 1),
     );
     const destino = materia(999, 'PRB-FIN', 2);
-    const relaciones = muchas.map((m, i) => ({
-      id: i + 1,
-      tipo: 'PRERREQUISITO',
+    const relaciones = muchas.map((m) => ({
       origen: m.sigla,
       destino: destino.sigla,
-      nota: null,
-    })) as RelacionMalla[];
-    render(<VistaMalla detalle={detalle([...muchas, destino], relaciones)} />);
+    }));
+    render(<VistaMalla malla={malla([...muchas, destino], relaciones)} />);
 
-    const tabla = screen.getByRole('table', { name: 'Prerrequisitos registrados (26 materias)' });
+    await usuario.click(screen.getByRole('tab', { name: 'Prerrequisitos 26' }));
+    const tabla = screen.getByRole('table', { name: /^Materias que son prerrequisito ?\(26\)$/ });
     expect(within(tabla).getAllByRole('row')).toHaveLength(21);
     expect(screen.getByText(/1–20 de 26/)).toBeInTheDocument();
     await usuario.click(screen.getByRole('button', { name: 'Siguiente' }));
     expect(within(tabla).getAllByRole('row')).toHaveLength(7);
     expect(within(tabla).getByText('Materia ficticia PRB-025')).toBeInTheDocument();
+  });
+});
+
+describe('Incremento 4: materias, áreas y borradores', () => {
+  it('muestra un semestre a la vez y abre la materia en el diagrama', async () => {
+    const usuario = userEvent.setup();
+    render(<VistaMalla malla={malla()} />);
+    await usuario.click(screen.getByRole('tab', { name: 'Materias 6' }));
+    expect(screen.getByRole('table', { name: /^Semestre 1 ?\(2\)$/ })).toBeInTheDocument();
+    await usuario.click(screen.getByRole('button', { name: 'Semestre 2: 2 materias' }));
+    const tabla = screen.getByRole('table', { name: /^Semestre 2 ?\(2\)$/ });
+    expect(within(tabla).getByText('PRB-101, PRB-102')).toBeInTheDocument();
+    // Una versión registrada no ofrece acciones.
+    expect(screen.queryByRole('button', { name: /Editar|Eliminar/ })).not.toBeInTheDocument();
+
+    await usuario.click(within(tabla).getByRole('button', { name: /PRB-201/ }));
+    expect(tarjeta('PRB-201')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('el color del área siempre va con su nombre y se puede resaltar por área o mención', async () => {
+    const usuario = userEvent.setup();
+    const [a, b, ...resto] = MATERIAS as [Nodo, Nodo, ...Nodo[]];
+    render(
+      <VistaMalla
+        malla={malla([{ ...a, area: 'Área ficticia' }, { ...b, mencion: 'Mención uno' }, ...resto])}
+      />,
+    );
+    expect(
+      within(screen.getByRole('list', { name: 'Leyenda' })).getByText('Área ficticia'),
+    ).toBeInTheDocument();
+    expect(tarjeta('PRB-101').className).toContain('malla-area--1');
+    await usuario.selectOptions(screen.getByLabelText('Resaltar'), 'Mención uno');
+    expect(screen.getByText(/1 materia coincide/)).toBeInTheDocument();
+    await usuario.click(tarjeta('PRB-101'));
+    expect(within(panel()).getByText('Área ficticia')).toBeInTheDocument();
+  });
+
+  it('dos materias sin sigla se distinguen en el diagrama', () => {
+    const { container } = render(
+      <VistaMalla
+        malla={malla(
+          [
+            { ...(MATERIAS[0] as Nodo), clave: 'a', sigla: '' },
+            { ...(MATERIAS[2] as Nodo), clave: 'b', sigla: '', porComprobar: true },
+          ],
+          [{ origen: 'a', destino: 'b' }],
+        )}
+      />,
+    );
+    expect(screen.getAllByText('Sin sigla')).toHaveLength(2);
+    expect(screen.getAllByText('Por comprobar')).not.toHaveLength(0);
+    expect(lineas(container)).toHaveLength(1);
   });
 });

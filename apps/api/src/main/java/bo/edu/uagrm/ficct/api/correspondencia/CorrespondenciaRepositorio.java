@@ -4,6 +4,7 @@ import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.Actuacion;
 import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.Adjunto;
 import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.Anulacion;
 import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.CambioCampo;
+import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.Coincidencia;
 import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.Detalle;
 import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.Pagina;
 import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaDtos.Persona;
@@ -553,7 +554,12 @@ public class CorrespondenciaRepositorio {
             d.camposMinimosFaltantes()));
   }
 
-  Pagina<Resumen> buscar(Filtro f, LocalDate hoy, ZoneId zona) {
+  /**
+   * Con {@code enDocumentos}, el texto también se busca en el contenido validado de los adjuntos
+   * (CU-26). Solo se consulta {@code texto_documental_validado}: el texto pendiente, fallido o sin
+   * validar no está en esa tabla.
+   */
+  Pagina<Resumen> buscar(Filtro f, boolean enDocumentos, LocalDate hoy, ZoneId zona) {
     MapSqlParameterSource p =
         new MapSqlParameterSource().addValue("hoy", hoy).addValue("zona", zona.getId());
     List<String> condiciones = new ArrayList<>();
@@ -566,9 +572,18 @@ public class CorrespondenciaRepositorio {
           """
           (c.asunto ILIKE :texto OR c.resumen ILIKE :texto OR c.remitente ILIKE :texto
             OR c.destinatario ILIKE :texto OR c.unidad_relacionada ILIKE :texto
-            OR c.referencia_externa ILIKE :texto)
-          """);
+            OR c.referencia_externa ILIKE :texto
+          """
+              + (enDocumentos
+                  ? """
+                   OR EXISTS (SELECT 1 FROM texto_documental_validado t
+                     WHERE t.correspondencia_id = c.id
+                       AND t.documento @@ websearch_to_tsquery('spanish', unaccent(:palabras)))
+                  """
+                  : "")
+              + ")");
       p.addValue("texto", "%" + escaparLike(f.texto().strip()) + "%");
+      p.addValue("palabras", f.texto().strip());
     }
     if (f.registradoDesde() != null) {
       condiciones.add("(c.creado_en AT TIME ZONE :zona)::date >= :desde");
@@ -597,7 +612,43 @@ public class CorrespondenciaRepositorio {
                 + " ORDER BY c.id DESC LIMIT :limite OFFSET :desplazamiento",
             p,
             RESUMEN);
+    if (enDocumentos && !elementos.isEmpty()) {
+      Map<Long, Coincidencia> halladas =
+          coincidencias(f.texto().strip(), elementos.stream().map(Resumen::id).toList());
+      elementos = elementos.stream().map(r -> r.con(halladas.get(r.id()))).toList();
+    }
     return new Pagina<>(elementos, f.pagina(), f.tamano(), total == null ? 0 : total);
+  }
+
+  /** El documento que mejor coincide de cada oficio, con el fragmento donde aparece lo buscado. */
+  private Map<Long, Coincidencia> coincidencias(String palabras, List<Long> oficios) {
+    Map<Long, Coincidencia> halladas = new HashMap<>();
+    jdbc.query(
+        """
+        SELECT m.correspondencia_id, m.procesamiento_id, a.nombre_original,
+               ts_headline('spanish', m.texto, m.consulta,
+                   'StartSel=⟦, StopSel=⟧, MaxWords=35, MinWords=12, MaxFragments=2, FragmentDelimiter=" … "')
+                   AS fragmento
+        FROM (
+          SELECT DISTINCT ON (t.correspondencia_id)
+                 t.correspondencia_id, t.procesamiento_id, t.adjunto_id, t.texto, q.consulta
+          FROM texto_documental_validado t
+          CROSS JOIN (SELECT websearch_to_tsquery('spanish', unaccent(:palabras)) AS consulta) q
+          WHERE t.correspondencia_id IN (:oficios) AND t.documento @@ q.consulta
+          ORDER BY t.correspondencia_id, ts_rank(t.documento, q.consulta) DESC, t.id DESC
+        ) m
+        JOIN correspondencia_adjunto a ON a.id = m.adjunto_id
+        """,
+        new MapSqlParameterSource("palabras", palabras).addValue("oficios", oficios),
+        rs -> {
+          halladas.put(
+              rs.getLong("correspondencia_id"),
+              new Coincidencia(
+                  rs.getLong("procesamiento_id"),
+                  rs.getString("nombre_original"),
+                  rs.getString("fragmento")));
+        });
+    return halladas;
   }
 
   /**
@@ -641,7 +692,8 @@ public class CorrespondenciaRepositorio {
             rs.getInt("adjuntos"),
             rs.getTimestamp("anulada_en") != null,
             persona(rs, "responsable_id", "responsable_nombre"),
-            CamposMinimos.nombres(CamposMinimos.faltantes(tipo, valores(rs))));
+            CamposMinimos.nombres(CamposMinimos.faltantes(tipo, valores(rs))),
+            null);
       };
 
   private static final RowMapper<Adjunto> ADJUNTO =

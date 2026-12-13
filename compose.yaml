@@ -19,5 +19,24 @@ services:
       timeout: 5s
       retries: 10
 
+  # Servicio OCR local (Incremento 6, ADR-015). Solo se inicia con el perfil `ocr`:
+  #   docker compose --profile ocr up -d --wait
+  # Procesa documentos sin red externa. El token es provisional (solo desarrollo).
+  ocr:
+    profiles: ['ocr']
+    build:
+      context: ./apps/ocr
+    image: sistema-ficct-ocr:local
+    restart: unless-stopped
+    environment:
+      OCR_TOKEN_SERVICIO: ${OCR_TOKEN_SERVICIO:-}
+    ports:
+      - '127.0.0.1:${OCR_PORT:-8090}:8000'
+    healthcheck:
+      test: ['CMD', 'python', '-c', "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/salud')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
 volumes:
   postgres-data:

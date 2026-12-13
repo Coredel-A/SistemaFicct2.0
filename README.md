@@ -10,11 +10,10 @@ Sistema web interno de apoyo a la gestión administrativa, documental y académi
 |---|---|
 | `apps/api` | API central: Spring Boot, Java 21, Maven, PostgreSQL, Flyway |
 | `apps/web` | Cliente web: React, TypeScript, Vite |
+| `apps/ocr` | Servicio OCR interno: Python, FastAPI, Tesseract (Incremento 6) |
 | `docs/` | Especificación, decisiones, roadmap y prácticas (SDD) |
-| `compose.yaml` | PostgreSQL para desarrollo local (no es configuración de producción) |
-| `.github/workflows/ci.yml` | CI: lint, formato, tipos, pruebas y build de ambas aplicaciones |
-
-El servicio Python (OCR y servicios especializados) se incorpora en el Incremento 6 (ADR-010).
+| `compose.yaml` | PostgreSQL y, con el perfil `ocr`, el servicio OCR para desarrollo local (no es configuración de producción) |
+| `.github/workflows/ci.yml` | CI: lint, formato, tipos, pruebas y build de las tres aplicaciones |
 
 ## Versiones (ADR-010)
 
@@ -30,9 +29,11 @@ El servicio Python (OCR y servicios especializados) se incorpora en el Increment
 | Vite | 8.4.1 |
 | Vitest | 5.1.2 |
 | PostgreSQL | 17 (imagen Docker `postgres:17`) |
+| Python (servicio OCR) | 3.13 (imagen `python:3.13-slim-trixie`) |
+| Tesseract | 5.5 con idioma español (paquetes de Debian en la imagen) |
 | Docker | Docker Desktop o Docker Engine con Compose v2 |
 
-Las versiones exactas de dependencias están fijadas en `apps/api/pom.xml` y `apps/web/package.json`/`package-lock.json`.
+Las versiones exactas de dependencias están fijadas en `apps/api/pom.xml`, `apps/web/package.json`/`package-lock.json` y `apps/ocr/requirements*.txt`.
 
 ## Requisitos previos
 
@@ -121,13 +122,53 @@ Adjuntos (DEC-T-002, propuesta revisable):
 
 Nada se borra: los oficios, su historial, adjuntos y relaciones son de solo inserción (la base de datos lo impone). Los metadatos solo cambian mediante una corrección registrada (valor anterior y nuevo, motivo, actor y fecha). La anulación conserva el registro y no se revierte; en desarrollo ningún perfil tiene permiso para anular. Los respaldos del directorio de documentos y de la base no están automatizados en este repositorio.
 
-## Solicitudes estudiantiles y casos especiales (Incremento 3, primer recorrido)
+## Solicitudes estudiantiles y casos especiales (Incremento 3)
 
-Sección **Solicitudes** del cliente web y API `/api/solicitudes`, `/api/tramites` y `/api/casos-especiales` ([FEAT-SOL-001](docs/modules/FEAT_SOL_001_SOLICITUDES_Y_CASOS_ESPECIALES.md)): registro interno de solicitudes (sin cuentas de estudiantes), catálogo versionado de requisitos, historial de observaciones y actuaciones, documentos (misma política de adjuntos que la correspondencia), derivaciones y respuestas externas diferenciadas, límite provisional de materias con historial (solo casos especiales) y comparación por PPA y cupos de referencia sin decisión automática. Migración `V4__solicitudes_y_casos_especiales.sql` (solo añade tablas). Todo es de solo inserción. No hay estados, decisiones, plazos ni corrección de solicitudes: dependen de decisiones pendientes listadas en la ficha.
+Sección **Solicitudes** del cliente web y API `/api/temporadas`, `/api/solicitudes` y `/api/tramites` ([FEAT-SOL-001](docs/modules/FEAT_SOL_001_SOLICITUDES_Y_CASOS_ESPECIALES.md)). El Director o Coordinación abre una temporada por trámite y periodo; mientras está abierta, el personal recibe los documentos (los estudiantes no tienen cuenta), verifica sus requisitos y anota derivaciones, respuestas externas y documentos. El Director registra lo que resolvieron las autoridades.
+
+- **Temporadas:** fuera de sus fechas no se recibe; para recibir más se amplía el plazo.
+- **Documentos:** varios por solicitud. Con la carga y el OCR habilitados, «Leer datos de los documentos» sugiere nombre, registro, materias y PPA, que una persona comprueba.
+- **Lista:** se ordena por PPA y se filtra por situación y requisitos. El orden no admite ni rechaza a nadie, y los cupos no se registran.
+- **Estados:** recibida, en revisión, observada, aprobada o rechazada, y finalizada.
+- **Avisos, no bloqueos:** requisitos que faltan y más de 5 materias (límite provisional).
+- **Historial:** una corrección guarda el valor anterior y su motivo; una solicitud anulada se conserva como solo lectura.
+
+Migraciones `V4__solicitudes_y_casos_especiales.sql`, `V18__solicitudes_determinaciones_y_recepcion.sql`, `V19__temporadas_de_recepcion.sql` y `V20__documento_de_la_temporada.sql`; ninguna borra datos. Las listas iniciales de requisitos y cinco reglas son provisionales: la ficha las enumera para que la Dirección las confirme.
 
 ## Malla curricular versionada (Incremento 4, etapa MOD-08)
 
-Sección **Malla curricular** del cliente web y API `/api/mallas` ([FEAT-ACAD-001](docs/modules/FEAT_ACAD_001_MALLA_Y_OFERTA_ACADEMICA.md)). Permite registrar versiones completas de la malla de una carrera: fuente, vigencia declarada, materias por semestre, electivas y prerrequisitos según la fuente. También muestra una vista por semestre con flechas, leyenda y una tabla accesible de prerrequisitos. Los tres perfiles consultan; solo el Director registra. Las versiones son inmutables: un cambio se registra como versión nueva, que puede partir de otra sin modificarla. No se carga ninguna malla oficial, y el sistema no interpreta ni aplica las flechas ni las reglas de electivas. Migración `V5__malla_curricular.sql` (solo añade tablas).
+Sección **Malla curricular** del cliente web y API `/api/mallas` ([FEAT-ACAD-001](docs/modules/FEAT_ACAD_001_MALLA_Y_OFERTA_ACADEMICA.md)). Permite registrar versiones completas de la malla de una carrera: fuente, vigencia declarada, materias por semestre, electivas y prerrequisitos según la fuente. Muestra el diagrama por semestre, las materias y los prerrequisitos en texto. Los tres perfiles consultan; solo el Director registra. Las versiones son inmutables: un cambio se registra como versión nueva, que puede partir de otra sin modificarla. No se carga ninguna malla oficial, y el sistema no interpreta ni aplica las flechas ni las reglas de electivas. Migración `V5__malla_curricular.sql` (solo añade tablas).
+
+El Director prepara cada versión en un **borrador** que se guarda por partes. Puede empezarlo en blanco, desde otra versión o leyendo un XLSX, CSV, PDF o imagen; para PDF e imágenes hace falta el servicio OCR local. Lo leído queda «por comprobar», el archivo no se guarda y las flechas no se leen. El borrador se exporta a PDF con la impresión del navegador y, una vez aprobado fuera del sistema, se registra como versión con su documento. El código de un plan nuevo se habilita en `FICCT_MALLA_PLANES`. Migración `V21__borradores_de_malla.sql`.
+
+## POA (Incremento 5, MOD-11)
+
+Sección **POA** del cliente web y API `/api/poa` ([FEAT-INST-001](docs/modules/FEAT_INST_001_POA_Y_MEMORIA_INSTITUCIONAL.md)). El Director sube el PDF digital, el firmado o ambos; «Leer los datos del documento» propone los datos y él los comprueba antes de registrarlos. La entrada del módulo compara presupuesto, avance, partidas y actividades entre gestiones.
+
+La lectura necesita la carga y el OCR habilitados; sin ellos los datos se escriben a mano. Como se pueden enviar dos archivos juntos, la petición admite hasta 53 MB (`FICCT_MULTIPART_MAXIMO_PETICION`).
+
+Datos ficticios, solo para desarrollo, desde la raíz:
+
+```bash
+node datos-prueba/poa/datos.mjs cargar   # POA 2022 a 2026 con avances y documentos
+node datos-prueba/poa/datos.mjs quitar   # retira solo esos datos
+```
+
+En `datos-prueba/poa/documentos` quedan `poa-2027-digital.pdf` y `poa-2027-firmado.pdf` para probar la lectura.
+
+## OCR y búsqueda documental (Incremento 6, primer recorrido)
+
+Dentro de **Correspondencia**; API `/api/ocr` y `GET /api/correspondencia?texto=` ([FEAT-DOC-001](docs/modules/FEAT_DOC_001_OCR_Y_BUSQUEDA_DOCUMENTAL.md)). Al registrar un oficio, o al adjuntarle un PDF o una imagen, se puede pedir que se extraiga su texto. La API envía una **copia** al servicio OCR local, verifica el SHA-256 del original y guarda el texto aparte. Una persona revisa y corrige el texto, y después lo valida. Solo el texto validado aparece en la búsqueda de Correspondencia, que indica en qué documento está la coincidencia. El original nunca se modifica. El texto y sus correcciones son de solo inserción. CSV y hojas de cálculo no pasan por OCR. El importador de informes del CPD está **bloqueado** porque no hay muestras autorizadas.
+
+| Aspecto | Valor inicial (revisable) | Configuración |
+|---|---|---|
+| OCR | **Deshabilitado por defecto**: los adjuntos se gestionan manualmente | `FICCT_OCR_HABILITADO` |
+| Servicio | Contenedor local (`docker compose --profile ocr up -d --wait`); no usa servicios externos | `FICCT_OCR_URL`, `OCR_PORT` |
+| Autenticación interna | Token compartido de 16 caracteres o más en la cabecera `X-Token-Servicio` (provisional, solo desarrollo) | `OCR_TOKEN_SERVICIO` (el mismo valor para la API y el contenedor) |
+| Cola | En memoria de la API, 1 hilo y 50 en espera. Si la API se reinicia, los trabajos pendientes se marcan como fallidos (`INTERRUMPIDO`) y se pueden volver a procesar | `FICCT_OCR_HILOS`, `FICCT_OCR_CAPACIDAD_COLA`, `FICCT_OCR_TIEMPO_MAXIMO` |
+| Límites del servicio | 50 páginas, 300 ppp, 120 s por página | `OCR_PAGINAS_MAXIMAS`, `OCR_RESOLUCION_DPI`, `OCR_TIEMPO_MAXIMO_PAGINA_S` |
+
+Migración `V17__ocr_y_busqueda_documental.sql` (solo añade tablas y la extensión `unaccent`).
 
 ## Validaciones
 
@@ -147,6 +188,10 @@ npm run format:check            # npm run format corrige
 npm run typecheck
 npm test
 npm run build
+
+# Servicio OCR (con Tesseract real, dentro de la imagen)
+docker build --build-arg CON_PRUEBAS=true -t sistema-ficct-ocr:pruebas apps/ocr
+docker run --rm sistema-ficct-ocr:pruebas python -m pytest -q
 ```
 
 ## Reglas del repositorio

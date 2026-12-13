@@ -97,6 +97,8 @@ export default function Panel({
               puedeRegistrar={puede('REGISTRAR_CORRESPONDENCIA')}
               puedeCorregir={puede('CORREGIR_CORRESPONDENCIA')}
               puedeAnular={puede('ANULAR_CORRESPONDENCIA')}
+              puedeExtraerTexto={puede('PROCESAR_OCR')}
+              puedeRevisarTexto={puede('REVISAR_OCR')}
               usuarioId={sesion.id}
               onSesionTerminada={terminada}
             />
@@ -109,9 +111,14 @@ export default function Panel({
           elemento: (
             <ModuloSolicitudes
               puedeRegistrar={puede('REGISTRAR_SOLICITUDES')}
-              puedeComparar={puede('COMPARAR_CASOS_ESPECIALES')}
+              puedeCorregir={puede('CORREGIR_SOLICITUDES')}
+              puedeAnular={puede('ANULAR_SOLICITUDES')}
+              puedeDeterminar={puede('REGISTRAR_DETERMINACIONES')}
+              puedeRevisar={puede('REVISAR_SOLICITUDES')}
+              puedeAdministrarTemporadas={puede('ADMINISTRAR_TEMPORADAS')}
+              puedeLeerDocumentos={puede('PROCESAR_OCR')}
+              puedeAdministrarRequisitos={puede('ADMINISTRAR_CATALOGO_REQUISITOS')}
               puedeConfigurarLimite={puede('CONFIGURAR_LIMITE_MATERIAS')}
-              puedeRegistrarCupos={puede('REGISTRAR_CUPOS_REFERENCIA')}
               onSesionTerminada={terminada}
             />
           ),

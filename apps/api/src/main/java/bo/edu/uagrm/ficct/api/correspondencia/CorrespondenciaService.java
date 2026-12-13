@@ -19,6 +19,7 @@ import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaRepositorio.Bloqueo
 import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaRepositorio.Filtro;
 import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaRepositorio.NuevaActuacion;
 import bo.edu.uagrm.ficct.api.correspondencia.CorrespondenciaRepositorio.NuevoRegistro;
+import bo.edu.uagrm.ficct.api.seguridad.Permiso;
 import bo.edu.uagrm.ficct.api.seguridad.UsuarioAutenticado;
 import bo.edu.uagrm.ficct.api.web.ErrorOperacion;
 import java.time.Clock;
@@ -34,6 +35,8 @@ import java.util.Objects;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -80,9 +83,14 @@ public class CorrespondenciaService {
     return LocalDate.ofInstant(reloj.instant(), zona);
   }
 
+  /**
+   * Búsqueda de oficios (CU-08). Si quien busca tiene {@code BUSCAR_DOCUMENTOS}, incluye el texto
+   * OCR validado de los adjuntos (CU-26) y lo deja auditado, sin el texto buscado: puede contener
+   * datos personales.
+   */
   @PreAuthorize(CONSULTAR)
-  @Transactional(readOnly = true)
-  public Pagina<Resumen> buscar(Filtro filtro) {
+  @Transactional
+  public Pagina<Resumen> buscar(Filtro filtro, UsuarioAutenticado actor, String ip) {
     if (filtro.pagina() < 0 || filtro.tamano() < 1 || filtro.tamano() > TAMANO_PAGINA_MAXIMO) {
       throw ErrorOperacion.datosInvalidos(
           "PAGINACION_INVALIDA", "La página debe ser 0 o mayor y el tamaño entre 1 y 100.");
@@ -93,7 +101,25 @@ public class CorrespondenciaService {
       throw ErrorOperacion.datosInvalidos(
           "RANGO_FECHAS_INVALIDO", "La fecha «desde» no puede ser posterior a «hasta».");
     }
-    return repositorio.buscar(filtro, hoy(), zona);
+    boolean enDocumentos =
+        filtro.texto() != null && !filtro.texto().isBlank() && puedeBuscarDocumentos();
+    Pagina<Resumen> resultado = repositorio.buscar(filtro, enDocumentos, hoy(), zona);
+    if (enDocumentos) {
+      auditoria.registrar(
+          EventoAuditoria.de(AccionAuditoria.BUSQUEDA_DOCUMENTAL, ResultadoAuditoria.EXITO)
+              .actor(actor.id(), actor.nombreUsuario())
+              .ip(ip)
+              .detalle("resultados", String.valueOf(resultado.total()))
+              .construir());
+    }
+    return resultado;
+  }
+
+  private static boolean puedeBuscarDocumentos() {
+    Authentication autenticacion = SecurityContextHolder.getContext().getAuthentication();
+    return autenticacion != null
+        && autenticacion.getAuthorities().stream()
+            .anyMatch(a -> Permiso.BUSCAR_DOCUMENTOS.autoridad().equals(a.getAuthority()));
   }
 
   /**

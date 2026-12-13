@@ -86,9 +86,7 @@ public class SolicitudAdjuntoService {
           "CARGA_DESHABILITADA",
           "La carga de documentos está deshabilitada hasta aprobar la retención y los respaldos.");
     }
-    if (!repositorio.existe(solicitudId)) {
-      throw EnsambladorSolicitud.noEncontrada(solicitudId);
-    }
+    transaccion.executeWithoutResult(t -> ensamblador.bloquearVigente(solicitudId));
     try {
       return cargarValidado(solicitudId, archivo, actor, ip);
     } catch (ErrorOperacion e) {
@@ -151,9 +149,7 @@ public class SolicitudAdjuntoService {
       String sha256,
       UsuarioAutenticado actor,
       String ip) {
-    if (!repositorio.bloquear(solicitudId)) {
-      throw EnsambladorSolicitud.noEncontrada(solicitudId);
-    }
+    ensamblador.bloquearVigente(solicitudId);
     if (repositorio.sumaTamanoAdjuntos(solicitudId) + tamano
         > politica.totalMaximoPorRegistro().toBytes()) {
       throw demasiadoGrande(

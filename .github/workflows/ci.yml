@@ -44,3 +44,11 @@ jobs:
           cache: maven
       # Las pruebas usan Testcontainers (Docker disponible en ubuntu-latest).
       - run: ./mvnw -B verify
+
+  ocr:
+    name: Servicio OCR (pruebas con Tesseract en la imagen)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build --build-arg CON_PRUEBAS=true -t sistema-ficct-ocr:pruebas apps/ocr
+      - run: docker run --rm sistema-ficct-ocr:pruebas python -m pytest -q

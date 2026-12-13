@@ -95,7 +95,35 @@ public final class CorrespondenciaDtos {
       int adjuntos,
       boolean anulada,
       Persona responsable,
-      List<String> camposMinimosFaltantes) {}
+      List<String> camposMinimosFaltantes,
+      Coincidencia coincidencia) {
+
+    Resumen con(Coincidencia hallada) {
+      return new Resumen(
+          id,
+          tipo,
+          referenciaExterna,
+          asunto,
+          remitente,
+          destinatario,
+          fechaDocumento,
+          fechaSeguimiento,
+          respuestaRegistrada,
+          alertaSeguimiento,
+          creadoEn,
+          adjuntos,
+          anulada,
+          responsable,
+          camposMinimosFaltantes,
+          hallada);
+    }
+  }
+
+  /**
+   * Dónde aparece lo buscado dentro de un documento del oficio (CU-26). Solo texto OCR validado por
+   * una persona. En el fragmento, las coincidencias van entre ⟦ y ⟧.
+   */
+  public record Coincidencia(long procesamientoId, String documento, String fragmento) {}
 
   public record Adjunto(
       long id,

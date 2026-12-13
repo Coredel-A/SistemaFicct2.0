@@ -2,11 +2,15 @@ package bo.edu.uagrm.ficct.api.poa;
 
 import bo.edu.uagrm.ficct.api.planificacion.DocumentosPlanificacion;
 import bo.edu.uagrm.ficct.api.planificacion.PlanificacionDtos.Persona;
+import bo.edu.uagrm.ficct.api.poa.PoaDtos.ActividadGestion;
 import bo.edu.uagrm.ficct.api.poa.PoaDtos.Avance;
+import bo.edu.uagrm.ficct.api.poa.PoaDtos.DocumentoPoa;
 import bo.edu.uagrm.ficct.api.poa.PoaDtos.EstadoActividad;
 import bo.edu.uagrm.ficct.api.poa.PoaDtos.NuevaActividad;
+import bo.edu.uagrm.ficct.api.poa.PoaDtos.NuevaPartida;
 import bo.edu.uagrm.ficct.api.poa.PoaDtos.NuevoAvance;
 import bo.edu.uagrm.ficct.api.poa.PoaDtos.ResumenGestion;
+import bo.edu.uagrm.ficct.api.poa.PoaDtos.TipoDocumento;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.ResultSet;
@@ -29,10 +33,14 @@ public class PoaRepositorio {
       WITH ultimo AS (
         SELECT DISTINCT ON (actividad_id) actividad_id, estado, porcentaje_avance, monto_ejecutado
         FROM poa_avance ORDER BY actividad_id, id DESC)
-      SELECT g.id, g.anio, g.presupuesto_total, g.observacion, g.documento_id, g.registrado_en,
+      SELECT g.id, g.anio, g.presupuesto_total, g.observacion, g.registrado_en,
         g.registrado_por_id, u.nombre_completo AS registrado_por_nombre,
-        d.nombre_original, d.tamano_bytes,
+        EXISTS (SELECT 1 FROM poa_documento p
+          WHERE p.gestion_id = g.id AND p.tipo = 'FIRMADO') AS firmado,
+        EXISTS (SELECT 1 FROM poa_documento p
+          WHERE p.gestion_id = g.id AND p.tipo = 'DIGITAL') AS digital,
         count(a.id) AS actividades,
+        count(x.actividad_id) AS con_avance,
         count(*) FILTER (WHERE x.estado = 'CUMPLIDA') AS cumplidas,
         count(*) FILTER (WHERE x.estado = 'EN_CURSO') AS en_curso,
         COALESCE(avg(CASE WHEN a.id IS NULL THEN NULL ELSE COALESCE(x.porcentaje_avance, 0) END),
@@ -41,20 +49,29 @@ public class PoaRepositorio {
         COALESCE(sum(x.monto_ejecutado), 0) AS ejecutado
       FROM poa_gestion g
       JOIN usuarios u ON u.id = g.registrado_por_id
-      JOIN planificacion_documento d ON d.id = g.documento_id
       LEFT JOIN poa_actividad a ON a.gestion_id = g.id
       LEFT JOIN ultimo x ON x.actividad_id = a.id
       """;
 
-  private static final String AGRUPAR =
-      " GROUP BY g.id, u.nombre_completo, d.nombre_original, d.tamano_bytes";
+  private static final String AGRUPAR = " GROUP BY g.id, u.nombre_completo";
 
   /** Resumen con los campos del detalle que no van en la comparación. */
-  record GestionCompleta(
-      ResumenGestion resumen, String observacion, long documentoId, String nombre, long tamano) {}
+  record GestionCompleta(ResumenGestion resumen, String observacion) {}
 
   record FilaActividad(
-      long id, int orden, String descripcion, String meta, BigDecimal presupuestoAsignado) {}
+      long id,
+      int orden,
+      String codigo,
+      String descripcion,
+      String indicador,
+      String meta,
+      String responsable,
+      BigDecimal presupuestoAsignado) {}
+
+  /** Una actividad con su gestión, para el análisis histórico. */
+  record FilaHistorica(String descripcion, ActividadGestion datos) {}
+
+  record FilaPartida(int anio, NuevaPartida partida) {}
 
   private final NamedParameterJdbcTemplate jdbc;
 
@@ -85,21 +102,15 @@ public class PoaRepositorio {
   }
 
   long insertarGestion(
-      int anio,
-      BigDecimal total,
-      long documentoId,
-      String observacion,
-      Instant ahora,
-      long actorId) {
+      int anio, BigDecimal total, String observacion, Instant ahora, long actorId) {
     return jdbc.queryForObject(
         """
-        INSERT INTO poa_gestion (anio, presupuesto_total, documento_id, observacion,
-          registrado_en, registrado_por_id)
-        VALUES (:anio, :total, :documento, :observacion, :ahora, :actor) RETURNING id
+        INSERT INTO poa_gestion (anio, presupuesto_total, observacion, registrado_en,
+          registrado_por_id)
+        VALUES (:anio, :total, :observacion, :ahora, :actor) RETURNING id
         """,
         new MapSqlParameterSource("anio", anio)
             .addValue("total", total)
-            .addValue("documento", documentoId)
             .addValue("observacion", observacion)
             .addValue("ahora", Timestamp.from(ahora))
             .addValue("actor", actorId),
@@ -109,14 +120,114 @@ public class PoaRepositorio {
   void insertarActividad(long gestionId, int orden, NuevaActividad a) {
     jdbc.update(
         """
-        INSERT INTO poa_actividad (gestion_id, orden, descripcion, meta, presupuesto_asignado)
-        VALUES (:gestion, :orden, :descripcion, :meta, :presupuesto)
+        INSERT INTO poa_actividad (gestion_id, orden, codigo, descripcion, indicador, meta,
+          responsable, presupuesto_asignado)
+        VALUES (:gestion, :orden, :codigo, :descripcion, :indicador, :meta, :responsable,
+          :presupuesto)
         """,
         new MapSqlParameterSource("gestion", gestionId)
             .addValue("orden", orden)
             .addValue("descripcion", a.descripcion().strip())
-            .addValue("meta", a.meta().strip())
+            .addValue("codigo", PoaService.texto(a.codigo()))
+            .addValue("indicador", PoaService.texto(a.indicador()))
+            .addValue("meta", PoaService.texto(a.meta()))
+            .addValue("responsable", PoaService.texto(a.responsable()))
             .addValue("presupuesto", a.presupuestoAsignado()));
+  }
+
+  void insertarPartida(long gestionId, int orden, NuevaPartida p) {
+    jdbc.update(
+        """
+        INSERT INTO poa_partida (gestion_id, orden, codigo, descripcion, monto)
+        VALUES (:gestion, :orden, :codigo, :descripcion, :monto)
+        """,
+        new MapSqlParameterSource("gestion", gestionId)
+            .addValue("orden", orden)
+            .addValue("codigo", PoaService.texto(p.codigo()))
+            .addValue("descripcion", p.descripcion().strip())
+            .addValue("monto", p.monto()));
+  }
+
+  void insertarDocumento(
+      long gestionId, TipoDocumento tipo, long documentoId, Instant ahora, long actorId) {
+    jdbc.update(
+        """
+        INSERT INTO poa_documento (gestion_id, tipo, documento_id, registrado_en,
+          registrado_por_id)
+        VALUES (:gestion, :tipo, :documento, :ahora, :actor)
+        """,
+        new MapSqlParameterSource("gestion", gestionId)
+            .addValue("tipo", tipo.name())
+            .addValue("documento", documentoId)
+            .addValue("ahora", Timestamp.from(ahora))
+            .addValue("actor", actorId));
+  }
+
+  /** Documentos de la gestión, del último al primero. */
+  List<DocumentoPoa> documentos(long gestionId) {
+    return jdbc.query(
+        """
+        SELECT p.tipo, p.registrado_en, p.registrado_por_id, u.nombre_completo,
+          d.id, d.nombre_original, d.tamano_bytes
+        FROM poa_documento p
+        JOIN planificacion_documento d ON d.id = p.documento_id
+        JOIN usuarios u ON u.id = p.registrado_por_id
+        WHERE p.gestion_id = :id ORDER BY p.id DESC
+        """,
+        new MapSqlParameterSource("id", gestionId),
+        (rs, n) ->
+            new DocumentoPoa(
+                rs.getLong("id"),
+                TipoDocumento.valueOf(rs.getString("tipo")),
+                rs.getString("nombre_original"),
+                rs.getLong("tamano_bytes"),
+                rs.getTimestamp("registrado_en").toInstant(),
+                new Persona(rs.getLong("registrado_por_id"), rs.getString("nombre_completo"))));
+  }
+
+  /** Partidas de una gestión o, sin id, de todas, por año y en su orden. */
+  List<FilaPartida> partidas(Long gestionId) {
+    return jdbc.query(
+        """
+        SELECT g.anio, p.codigo, p.descripcion, p.monto
+        FROM poa_partida p JOIN poa_gestion g ON g.id = p.gestion_id
+        WHERE CAST(:id AS BIGINT) IS NULL OR g.id = CAST(:id AS BIGINT)
+        ORDER BY g.anio, p.orden
+        """,
+        new MapSqlParameterSource("id", gestionId),
+        (rs, n) ->
+            new FilaPartida(
+                rs.getInt("anio"),
+                new NuevaPartida(
+                    rs.getString("codigo"),
+                    rs.getString("descripcion"),
+                    rs.getBigDecimal("monto"))));
+  }
+
+  /** Actividades de todas las gestiones con su avance vigente, por año y en su orden. */
+  List<FilaHistorica> historico() {
+    return jdbc.query(
+        """
+        SELECT g.anio, a.descripcion, a.meta, a.presupuesto_asignado, x.estado,
+          x.porcentaje_avance, x.monto_ejecutado
+        FROM poa_actividad a
+        JOIN poa_gestion g ON g.id = a.gestion_id
+        LEFT JOIN LATERAL (SELECT * FROM poa_avance v WHERE v.actividad_id = a.id
+          ORDER BY v.id DESC LIMIT 1) x ON TRUE
+        ORDER BY g.anio, a.orden
+        """,
+        (rs, n) -> {
+          String estado = rs.getString("estado");
+          return new FilaHistorica(
+              rs.getString("descripcion"),
+              new ActividadGestion(
+                  rs.getInt("anio"),
+                  rs.getString("meta"),
+                  rs.getBigDecimal("presupuesto_asignado"),
+                  rs.getBigDecimal("monto_ejecutado"),
+                  rs.getBigDecimal("porcentaje_avance"),
+                  estado == null ? null : EstadoActividad.valueOf(estado)));
+        });
   }
 
   List<FilaActividad> actividades(long gestionId) {
@@ -127,8 +238,11 @@ public class PoaRepositorio {
             new FilaActividad(
                 rs.getLong("id"),
                 rs.getInt("orden"),
+                rs.getString("codigo"),
                 rs.getString("descripcion"),
+                rs.getString("indicador"),
                 rs.getString("meta"),
+                rs.getString("responsable"),
                 rs.getBigDecimal("presupuesto_asignado")));
   }
 
@@ -213,7 +327,7 @@ public class PoaRepositorio {
     return Boolean.TRUE.equals(
         jdbc.queryForObject(
             """
-            SELECT EXISTS (SELECT 1 FROM poa_gestion WHERE id = :g AND documento_id = :d)
+            SELECT EXISTS (SELECT 1 FROM poa_documento WHERE gestion_id = :g AND documento_id = :d)
               OR EXISTS (SELECT 1 FROM poa_avance v JOIN poa_actividad a ON a.id = v.actividad_id
                 WHERE a.gestion_id = :g AND v.documento_id = :d)
             """,
@@ -239,18 +353,16 @@ public class PoaRepositorio {
             cumplidas,
             enCurso,
             actividades - cumplidas - enCurso,
+            rs.getInt("con_avance"),
             rs.getBigDecimal("avance").setScale(2, RoundingMode.HALF_UP),
             total,
             rs.getBigDecimal("asignado"),
             ejecutado,
             ejecucion,
+            rs.getBoolean("firmado"),
+            rs.getBoolean("digital"),
             rs.getTimestamp("registrado_en").toInstant(),
             new Persona(rs.getLong("registrado_por_id"), rs.getString("registrado_por_nombre")));
-    return new GestionCompleta(
-        resumen,
-        rs.getString("observacion"),
-        rs.getLong("documento_id"),
-        rs.getString("nombre_original"),
-        rs.getLong("tamano_bytes"));
+    return new GestionCompleta(resumen, rs.getString("observacion"));
   }
 }

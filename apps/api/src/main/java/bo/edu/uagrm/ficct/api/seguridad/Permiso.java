@@ -45,15 +45,34 @@ public enum Permiso {
 
   /**
    * Registrar solicitudes recibidas, observaciones, actuaciones, documentos, derivaciones y
-   * respuestas externas (CU-09, CU-34). Registrar no es aprobar: no incluye decisiones.
+   * respuestas externas, y verificar requisitos (CU-09, CU-10, CU-34). Registrar no es aprobar: no
+   * incluye decisiones.
    */
   REGISTRAR_SOLICITUDES,
 
+  /** Corregir los datos de una solicitud, con motivo e historial (provisional, DEC-F-011). */
+  CORREGIR_SOLICITUDES,
+
+  /** Anular una solicitud conservándola (provisional: solo el Director). */
+  ANULAR_SOLICITUDES,
+
   /**
-   * Ver la comparación de casos especiales por PPA y cupos (CU-15). Solo apoyo a la deliberación:
-   * no admite, rechaza ni prioriza. Corresponde a "gestionar y revisar casos".
+   * Registrar lo que resolvieron las autoridades (CU-11, DEC-F-016). Las entrevistas la atribuyen
+   * al Director, solo o en reunión con el Decano y el Vicedecano.
    */
-  COMPARAR_CASOS_ESPECIALES,
+  REGISTRAR_DETERMINACIONES,
+
+  /**
+   * Pasar solicitudes a revisión y darlas por finalizadas. Corresponde a "gestionar y revisar
+   * casos". No incluye registrar lo que resolvieron las autoridades.
+   */
+  REVISAR_SOLICITUDES,
+
+  /**
+   * Crear temporadas de recepción y cambiar sus fechas, con el documento que las autoriza (CU-13,
+   * DEC-F-020).
+   */
+  ADMINISTRAR_TEMPORADAS,
 
   /**
    * Registrar versiones del catálogo de requisitos por tipo de trámite (CU-13; catálogo global).
@@ -62,9 +81,6 @@ public enum Permiso {
 
   /** Cambiar el límite provisional de materias de casos especiales con historial (CU-14). */
   CONFIGURAR_LIMITE_MATERIAS,
-
-  /** Registrar cupos disponibles de referencia por periodo/materia/grupo con su origen (CU-16). */
-  REGISTRAR_CUPOS_REFERENCIA,
 
   /**
    * Consultar las versiones de la malla curricular y su vista por semestre (Incremento 4, MOD-08;
@@ -183,7 +199,27 @@ public enum Permiso {
   REGISTRAR_MEMORIA,
 
   /** Dar el visto bueno a una pasantía o trabajo dirigido: solo Director. */
-  DAR_VISTO_BUENO_PASANTIAS;
+  DAR_VISTO_BUENO_PASANTIAS,
+
+  /**
+   * Pedir el OCR de un documento ya cargado y consultar su estado y resultado (Incremento 6,
+   * MOD-13; CU-24). Además exige poder consultar el registro de origen. Provisional: los tres
+   * perfiles (FEAT-DOC-001).
+   */
+  PROCESAR_OCR,
+
+  /**
+   * Corregir el texto extraído (versión nueva) y validarlo para que sea buscable (CU-25, RF-26).
+   * Provisional: los tres perfiles; la separación entre quien corrige y quien valida está
+   * pendiente.
+   */
+  REVISAR_OCR,
+
+  /**
+   * Incluir el texto validado de los documentos en la búsqueda de correspondencia (MOD-14; CU-26,
+   * RF-27). Sin él, la búsqueda solo usa los datos del oficio.
+   */
+  BUSCAR_DOCUMENTOS;
 
   /** Autoridad de Spring Security asociada (por ejemplo, {@code PERM_ADMINISTRAR_CUENTAS}). */
   public String autoridad() {

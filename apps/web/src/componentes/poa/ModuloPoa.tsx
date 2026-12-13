@@ -1,36 +1,34 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, Route, Routes, useParams } from 'react-router';
+import { useEffect, useState } from 'react';
+import { Route, Routes, useParams } from 'react-router';
 import type { ErrorApi } from '../../api/cliente.ts';
 import {
+  agregarDocumento,
   ETIQUETA_ACTIVIDAD,
-  listarGestiones,
+  ETIQUETA_DOCUMENTO,
   obtenerGestion,
   registrarAvance,
-  registrarGestion,
   rutaDocumentoPoa,
   type Actividad,
   type DetalleGestion,
   type EstadoActividad,
-  type ResumenGestion,
+  type TipoDocumento,
 } from '../../api/poa.ts';
-import { fecha, fechaHora, monto, porcentaje } from '../../formato.ts';
+import { fecha, fechaHora, monto, porcentaje, tamano } from '../../formato.ts';
 import Cajon from '../Cajon.tsx';
 import CajonFormulario from '../CajonFormulario.tsx';
-import {
-  Campo,
-  Datos,
-  EstadoVacio,
-  Etiqueta,
-  Indicador,
-  LineaDeTiempo,
-  type Tono,
-} from '../comunes.tsx';
+import { Campo, Etiqueta, Indicador, LineaDeTiempo, type Tono } from '../comunes.tsx';
 import EncabezadoPagina, { type Miga } from '../EncabezadoPagina.tsx';
 import MensajeError from '../MensajeError.tsx';
-import { useAvisoCambios, useNavegacionModulo } from '../navegacion.tsx';
+import { useNavegacionModulo } from '../navegacion.tsx';
+import Pestanas, { type Pestana } from '../Pestanas.tsx';
 import TablaDatos, { type Columna } from '../TablaDatos.tsx';
 import { useManejoErrores } from '../useManejoErrores.ts';
 import { useNotificar } from '../useNotificar.ts';
+import { GraficoBarras, TarjetaGrafico, type Serie } from './graficos.tsx';
+import RegistroPoa from './RegistroPoa.tsx';
+import ResumenPoa from './ResumenPoa.tsx';
+import { SIN_MONTOS } from './textos.ts';
+import VisorPdf from './VisorPdf.tsx';
 
 interface Props {
   puedeRegistrar: boolean;
@@ -49,23 +47,20 @@ function EstadoActividadEtiqueta({ estado }: Readonly<{ estado: EstadoActividad 
   return <Etiqueta tono={TONO_ACTIVIDAD[estado]}>{ETIQUETA_ACTIVIDAD[estado]}</Etiqueta>;
 }
 
-const SIN_MONTOS =
-  'El presupuesto, los montos ejecutados y el PDF firmado solo los ve el Director.';
-
 /**
- * POA de la carrera (Incremento 5, MOD-11; RF-22, CU-22; validación del 2026-12-11). El Director
- * carga a mano el POA firmado que entrega la contadora de la JAF, con su PDF, y registra el avance
- * de cada actividad. Coordinación y Secretaría consultan el avance sin montos. Direcciones: `/poa`,
- * `/poa/nuevo` y `/poa/:id`.
+ * POA de la carrera (Incremento 5, MOD-11; RF-22, CU-22). Otra unidad lo elabora; el Director lo
+ * recibe, guarda el documento firmado o el digital, comprueba los datos que el sistema lee de él y
+ * ve cómo cambian entre gestiones. Coordinación y Secretaría consultan sin montos. Direcciones:
+ * `/poa`, `/poa/nuevo` y `/poa/:id`.
  */
 export default function ModuloPoa(props: Readonly<Props>) {
   return (
     <Routes>
-      <Route index element={<ListaGestiones {...props} />} />
+      <Route index element={<ResumenPoa {...props} />} />
       {props.puedeRegistrar && (
         <Route
           path="nuevo"
-          element={<FormularioGestion onSesionTerminada={props.onSesionTerminada} />}
+          element={<RegistroRuta onSesionTerminada={props.onSesionTerminada} />}
         />
       )}
       <Route path=":id" element={<GestionRuta {...props} />} />
@@ -78,271 +73,13 @@ function useMigas(): Miga[] {
   return [{ etiqueta: 'POA', ruta: ruta() }];
 }
 
+function RegistroRuta(props: Readonly<Pick<Props, 'onSesionTerminada'>>) {
+  return <RegistroPoa migas={useMigas()} {...props} />;
+}
+
 function GestionRuta(props: Readonly<Props>) {
   const id = Number(useParams().id);
   return <DetalleGestionVista key={id} id={id} {...props} />;
-}
-
-function ListaGestiones({ puedeRegistrar, puedeVerMontos, onSesionTerminada }: Readonly<Props>) {
-  const { ir, ruta } = useNavegacionModulo();
-  const [gestiones, setGestiones] = useState<ResumenGestion[]>();
-  const { error, manejar } = useManejoErrores(onSesionTerminada);
-
-  useEffect(() => {
-    let vigente = true;
-    listarGestiones()
-      .then((g) => vigente && setGestiones(g))
-      .catch((e: unknown) => vigente && manejar(e));
-    return () => {
-      vigente = false;
-    };
-  }, [manejar]);
-
-  const columnas: Columna<ResumenGestion>[] = [
-    { titulo: 'Gestión', celda: (g) => <Link to={ruta(`/${g.id}`)}>POA {g.anio}</Link> },
-    { titulo: 'Actividades', celda: (g) => g.actividades, clase: 'tabla__numero' },
-    { titulo: 'Cumplidas', celda: (g) => g.cumplidas, clase: 'tabla__numero' },
-    { titulo: 'En curso', celda: (g) => g.enCurso, clase: 'tabla__numero' },
-    { titulo: 'Pendientes', celda: (g) => g.pendientes, clase: 'tabla__numero' },
-    {
-      titulo: 'Avance físico',
-      celda: (g) => porcentaje(g.avancePromedio),
-      clase: 'tabla__numero',
-    },
-  ];
-  if (puedeVerMontos) {
-    columnas.push(
-      { titulo: 'Presupuesto', celda: (g) => monto(g.presupuestoTotal), clase: 'tabla__numero' },
-      { titulo: 'Asignado', celda: (g) => monto(g.presupuestoAsignado), clase: 'tabla__numero' },
-      { titulo: 'Ejecutado', celda: (g) => monto(g.montoEjecutado), clase: 'tabla__numero' },
-      {
-        titulo: 'Ejecución',
-        celda: (g) => porcentaje(g.porcentajeEjecucion),
-        clase: 'tabla__numero',
-      },
-    );
-  }
-
-  return (
-    <div className="seccion">
-      <EncabezadoPagina
-        titulo="POA"
-        descripcion="Plan Operativo Anual de la carrera, cargado a mano desde el POA firmado. Compare el avance de las actividades entre gestiones."
-        acciones={
-          puedeRegistrar && (
-            <button type="button" className="boton boton--primario" onClick={() => ir('/nuevo')}>
-              Registrar POA
-            </button>
-          )
-        }
-      />
-      {!puedeVerMontos && <p className="nota">{SIN_MONTOS}</p>}
-      <MensajeError error={error} />
-      <TablaDatos
-        titulo="Comparación por gestión"
-        total={gestiones?.length}
-        filas={gestiones}
-        error={Boolean(error)}
-        clave={(g) => g.id}
-        vacio={
-          <EstadoVacio titulo="Sin POA registrados" icono="documento">
-            {puedeRegistrar
-              ? 'Registre el POA firmado de una gestión para empezar.'
-              : 'El Director aún no registró ningún POA.'}
-          </EstadoVacio>
-        }
-        columnas={columnas}
-      />
-    </div>
-  );
-}
-
-interface FilaActividad {
-  clave: number;
-  descripcion: string;
-  meta: string;
-  presupuesto: string;
-}
-
-function filaVacia(clave: number): FilaActividad {
-  return { clave, descripcion: '', meta: '', presupuesto: '' };
-}
-
-function FormularioGestion({
-  onSesionTerminada,
-}: Readonly<{ onSesionTerminada: (error: ErrorApi) => void }>) {
-  const { ir } = useNavegacionModulo();
-  const migas = useMigas();
-  const [anio, setAnio] = useState('');
-  const [presupuesto, setPresupuesto] = useState('');
-  const [observacion, setObservacion] = useState('');
-  const [documento, setDocumento] = useState<File>();
-  const [filas, setFilas] = useState<FilaActividad[]>([filaVacia(1)]);
-  const [siguiente, setSiguiente] = useState(2);
-  const [enviando, setEnviando] = useState(false);
-  const { error, manejar } = useManejoErrores(onSesionTerminada);
-  const { aviso, liberar } = useAvisoCambios(
-    [anio, presupuesto, observacion].some((v) => v !== '') ||
-      documento !== undefined ||
-      filas.some((f) => f.descripcion || f.meta || f.presupuesto),
-  );
-
-  const asignado = filas.reduce((s, f) => s + (Number(f.presupuesto) || 0), 0);
-  const total = Number(presupuesto) || 0;
-
-  function cambiar(clave: number, campo: keyof Omit<FilaActividad, 'clave'>, valor: string) {
-    setFilas((fs) => fs.map((f) => (f.clave === clave ? { ...f, [campo]: valor } : f)));
-  }
-
-  async function enviar(e: FormEvent) {
-    e.preventDefault();
-    if (!documento) return;
-    setEnviando(true);
-    try {
-      const g = await registrarGestion(
-        {
-          anio: Number(anio),
-          presupuestoTotal: Number(presupuesto),
-          observacion: observacion.trim() || null,
-          actividades: filas.map((f) => ({
-            descripcion: f.descripcion.trim(),
-            meta: f.meta.trim(),
-            presupuestoAsignado: Number(f.presupuesto),
-          })),
-        },
-        documento,
-      );
-      liberar();
-      ir(`/${g.gestion.id}`, { reemplazar: true });
-    } catch (err) {
-      manejar(err);
-      setEnviando(false);
-    }
-  }
-
-  return (
-    <div className="seccion">
-      {aviso}
-      <EncabezadoPagina
-        titulo="Registrar POA"
-        migas={migas}
-        descripcion="Copie las metas y actividades del POA firmado y adjunte su PDF. Se registra un POA por gestión y no se modifica después; el avance se agrega por actividad."
-      />
-      <form className="tarjeta formulario" onSubmit={enviar} aria-label="Registrar POA">
-        <Campo id="poa-anio" etiqueta="Gestión (año)">
-          <input
-            id="poa-anio"
-            type="number"
-            required
-            min={2000}
-            max={2100}
-            value={anio}
-            onChange={(e) => setAnio(e.target.value)}
-          />
-        </Campo>
-        <Campo id="poa-presupuesto" etiqueta="Presupuesto total (Bs)">
-          <input
-            id="poa-presupuesto"
-            type="number"
-            required
-            min={0}
-            step="0.01"
-            value={presupuesto}
-            onChange={(e) => setPresupuesto(e.target.value)}
-          />
-        </Campo>
-        <Campo id="poa-documento" etiqueta="POA firmado (PDF)" completo>
-          <input
-            id="poa-documento"
-            type="file"
-            accept=".pdf,application/pdf"
-            onChange={(e) => setDocumento(e.target.files?.[0])}
-          />
-        </Campo>
-        <Campo id="poa-observacion" etiqueta="Observación" opcional completo>
-          <textarea
-            id="poa-observacion"
-            rows={2}
-            maxLength={1000}
-            value={observacion}
-            onChange={(e) => setObservacion(e.target.value)}
-          />
-        </Campo>
-
-        <fieldset className="campo--completo grupo-campos">
-          <legend>Actividades ({filas.length})</legend>
-          {filas.map((f, i) => (
-            <div key={f.clave} className="formulario grupo-campos__fila">
-              <Campo id={`actividad-${f.clave}-descripcion`} etiqueta={`Actividad ${i + 1}`}>
-                <input
-                  id={`actividad-${f.clave}-descripcion`}
-                  required
-                  maxLength={500}
-                  value={f.descripcion}
-                  onChange={(e) => cambiar(f.clave, 'descripcion', e.target.value)}
-                />
-              </Campo>
-              <Campo id={`actividad-${f.clave}-meta`} etiqueta="Meta">
-                <input
-                  id={`actividad-${f.clave}-meta`}
-                  required
-                  maxLength={500}
-                  value={f.meta}
-                  onChange={(e) => cambiar(f.clave, 'meta', e.target.value)}
-                />
-              </Campo>
-              <Campo id={`actividad-${f.clave}-presupuesto`} etiqueta="Presupuesto asignado (Bs)">
-                <input
-                  id={`actividad-${f.clave}-presupuesto`}
-                  type="number"
-                  required
-                  min={0}
-                  step="0.01"
-                  value={f.presupuesto}
-                  onChange={(e) => cambiar(f.clave, 'presupuesto', e.target.value)}
-                />
-              </Campo>
-              {filas.length > 1 && (
-                <button
-                  type="button"
-                  className="boton boton--secundario boton--pequeno"
-                  onClick={() => setFilas((fs) => fs.filter((x) => x.clave !== f.clave))}
-                >
-                  Quitar <span className="solo-lector">actividad {i + 1}</span>
-                </button>
-              )}
-            </div>
-          ))}
-          <button
-            type="button"
-            className="boton boton--secundario"
-            onClick={() => {
-              setFilas((fs) => [...fs, filaVacia(siguiente)]);
-              setSiguiente((n) => n + 1);
-            }}
-          >
-            Agregar actividad
-          </button>
-          <p className="nota" role="status">
-            Asignado a actividades: {monto(asignado)} de {monto(total)}.
-            {total > 0 &&
-              asignado > total &&
-              ' Supera el presupuesto total; revise el POA firmado.'}
-          </p>
-        </fieldset>
-
-        <MensajeError error={error} />
-        <div className="formulario__acciones">
-          <button type="submit" className="boton boton--primario" disabled={enviando || !documento}>
-            {enviando ? 'Registrando…' : 'Registrar POA'}
-          </button>
-          <button type="button" className="boton boton--secundario" onClick={() => ir('')}>
-            Cancelar
-          </button>
-        </div>
-      </form>
-    </div>
-  );
 }
 
 function DetalleGestionVista({
@@ -355,6 +92,7 @@ function DetalleGestionVista({
   const [detalle, setDetalle] = useState<DetalleGestion>();
   const [avanzando, setAvanzando] = useState<Actividad>();
   const [viendo, setViendo] = useState<Actividad>();
+  const [pestana, setPestana] = useState('actividades');
   const { error, manejar } = useManejoErrores(onSesionTerminada);
 
   useEffect(() => {
@@ -370,13 +108,21 @@ function DetalleGestionVista({
   const g = detalle?.gestion;
   const montos = detalle?.conMontos ?? false;
   const columnas: Columna<Actividad>[] = [
-    { titulo: 'N.º', celda: (a) => a.orden, clase: 'tabla__numero' },
+    { titulo: 'N.º', celda: (a) => a.codigo ?? a.orden },
     {
       titulo: 'Actividad',
       celda: (a) => (
         <>
           <span className="celda-principal">{a.descripcion}</span>
-          <span className="celda-secundaria">Meta: {a.meta}</span>
+          <span className="celda-secundaria">
+            {[
+              a.meta && `Meta: ${a.meta}`,
+              a.indicador && `Indicador: ${a.indicador}`,
+              a.responsable,
+            ]
+              .filter(Boolean)
+              .join(' · ') || 'Sin meta'}
+          </span>
         </>
       ),
     },
@@ -433,40 +179,85 @@ function DetalleGestionVista({
     ),
   });
 
+  const pestanas: Pestana[] = [
+    {
+      id: 'actividades',
+      titulo: 'Actividades',
+      icono: 'materia',
+      cantidad: detalle?.actividades.length,
+    },
+    ...(montos
+      ? ([
+          { id: 'distribucion', titulo: 'Distribución', icono: 'cambios' },
+          { id: 'documentos', titulo: 'Documentos', icono: 'documento' },
+        ] satisfies Pestana[])
+      : []),
+  ];
+
   return (
     <div className="seccion">
-      <EncabezadoPagina titulo={g ? `POA ${g.anio}` : 'POA'} migas={migas} />
+      <EncabezadoPagina
+        titulo={g ? `POA ${g.anio}` : 'POA'}
+        migas={migas}
+        descripcion={
+          g &&
+          `Registrado por ${g.registradoPor.nombreCompleto} el ${fechaHora(g.registradoEn)}. ${detalle.aviso}`
+        }
+      />
       <MensajeError error={error} />
       {!detalle && !error && <p className="nota">Cargando…</p>}
       {detalle && g && (
         <>
-          <p className="mensaje mensaje--info">{detalle.aviso}</p>
-          <ul className="indicadores" aria-label="Resumen de la gestión">
-            <Indicador icono="documento" valor={g.actividades} titulo="actividades" />
-            <Indicador
-              icono="correcto"
-              valor={g.cumplidas}
-              titulo="cumplidas"
-              detalle={`${g.enCurso} en curso · ${g.pendientes} pendientes`}
-              tono={g.actividades > 0 && g.cumplidas === g.actividades ? 'bien' : undefined}
-            />
-            <Indicador
-              icono="cambios"
-              valor={porcentaje(g.avancePromedio)}
-              titulo="avance físico"
-            />
+          <ul className="indicadores poa-indicadores" aria-label="Resumen de la gestión">
             {montos && (
+              <Indicador
+                icono="documento"
+                valor={monto(g.presupuestoTotal)}
+                titulo="presupuesto total"
+                detalle={
+                  g.presupuestoAsignado !== g.presupuestoTotal &&
+                  `${monto(g.presupuestoAsignado)} en actividades`
+                }
+              />
+            )}
+            {g.conAvance > 0 ? (
+              <>
+                <Indicador
+                  icono="correcto"
+                  valor={g.cumplidas}
+                  titulo="cumplidas"
+                  detalle={`${g.enCurso} en curso · ${g.pendientes} ${g.pendientes === 1 ? 'pendiente' : 'pendientes'}`}
+                  tono={g.actividades > 0 && g.cumplidas === g.actividades ? 'bien' : undefined}
+                />
+                <Indicador
+                  icono="cambios"
+                  valor={porcentaje(g.avancePromedio)}
+                  titulo="avance físico"
+                />
+              </>
+            ) : (
+              <Indicador icono="materia" valor={g.actividades} titulo="actividades, sin avance" />
+            )}
+            {montos && g.conAvance > 0 && (
               <Indicador
                 icono="horario"
                 valor={porcentaje(g.porcentajeEjecucion)}
                 titulo="ejecución"
-                detalle={`${monto(g.montoEjecutado)} de ${monto(g.presupuestoAsignado)}`}
+                detalle={`${monto(g.montoEjecutado)} ejecutados`}
               />
             )}
           </ul>
           {!montos && <p className="nota">{SIN_MONTOS}</p>}
-          <div className="detalle__rejilla">
-            <div className="detalle__principal">
+          {detalle.observacion && (
+            <p className="nota texto-largo">Observación: {detalle.observacion}</p>
+          )}
+          <Pestanas
+            etiqueta="Contenido del POA"
+            pestanas={pestanas}
+            activa={pestana}
+            onCambiar={setPestana}
+          >
+            {pestana === 'actividades' && (
               <TablaDatos
                 titulo="Actividades"
                 total={detalle.actividades.length}
@@ -475,40 +266,17 @@ function DetalleGestionVista({
                 vacio="El POA no tiene actividades."
                 columnas={columnas}
               />
-            </div>
-            <aside className="detalle__lateral" aria-label="Datos del POA">
-              <section className="tarjeta" aria-labelledby="titulo-datos-poa">
-                <h2 id="titulo-datos-poa">Datos</h2>
-                <Datos
-                  filas={[
-                    ...(montos
-                      ? ([['Presupuesto total', monto(g.presupuestoTotal)]] as [string, string][])
-                      : []),
-                    ['Observación', detalle.observacion],
-                    [
-                      'Registrado por',
-                      `${g.registradoPor.nombreCompleto} · ${fechaHora(g.registradoEn)}`,
-                    ],
-                    ...(detalle.documento
-                      ? ([
-                          [
-                            'POA firmado',
-                            <a
-                              key="pdf"
-                              className="enlace"
-                              href={rutaDocumentoPoa(g.id, detalle.documento.id)}
-                              download
-                            >
-                              {detalle.documento.nombre}
-                            </a>,
-                          ],
-                        ] as [string, ReactNode][])
-                      : []),
-                  ]}
-                />
-              </section>
-            </aside>
-          </div>
+            )}
+            {pestana === 'distribucion' && <Distribucion detalle={detalle} />}
+            {pestana === 'documentos' && (
+              <Documentos
+                detalle={detalle}
+                puedeRegistrar={puedeRegistrar}
+                onCambio={setDetalle}
+                onSesionTerminada={onSesionTerminada}
+              />
+            )}
+          </Pestanas>
           {avanzando && (
             <FormularioAvance
               actividad={avanzando}
@@ -554,6 +322,191 @@ function DetalleGestionVista({
             </Cajon>
           )}
         </>
+      )}
+    </div>
+  );
+}
+
+/** Cómo se reparte el presupuesto de la gestión entre actividades y partidas. */
+function Distribucion({ detalle }: Readonly<{ detalle: DetalleGestion }>) {
+  const g = detalle.gestion;
+  const asignado: Serie = { nombre: 'Asignado', color: 'uno' };
+  const ejecutado: Serie = { nombre: 'Ejecutado', color: 'dos' };
+  const conAvance = g.conAvance > 0;
+  const parte = (valor: number | null, total: number) =>
+    total > 0 ? porcentaje(Math.round(((valor ?? 0) / total) * 1000) / 10) : '—';
+  const totalPartidas = detalle.partidas.reduce((s, p) => s + p.monto, 0);
+  return (
+    <div className="poa-graficos">
+      <TarjetaGrafico
+        titulo="Por actividad"
+        descripcion={`Presupuesto asignado en ${g.anio}${conAvance ? ' y ejecutado según el último avance' : ''}, de mayor a menor.`}
+        series={conAvance ? [asignado, ejecutado] : [asignado]}
+      >
+        <GraficoBarras
+          etiqueta="Presupuesto por actividad"
+          formato={monto}
+          series={conAvance ? [asignado, ejecutado] : [asignado]}
+          filas={[...detalle.actividades]
+            .sort((a, b) => (b.presupuestoAsignado ?? 0) - (a.presupuestoAsignado ?? 0))
+            .map((a) => ({
+              clave: String(a.id),
+              nombre: a.descripcion,
+              valores: [a.presupuestoAsignado, a.avance?.montoEjecutado ?? null],
+              nota: `${monto(a.presupuestoAsignado)} · ${parte(a.presupuestoAsignado, g.presupuestoAsignado ?? 0)}`,
+            }))}
+        />
+      </TarjetaGrafico>
+      {detalle.partidas.length > 0 ? (
+        <TarjetaGrafico
+          titulo="Por partida de gasto"
+          descripcion={`Según el documento de ${g.anio}.`}
+          series={[asignado]}
+        >
+          <GraficoBarras
+            etiqueta="Presupuesto por partida"
+            formato={monto}
+            series={[asignado]}
+            filas={detalle.partidas.map((p, i) => ({
+              clave: String(i),
+              nombre: p.codigo ? `${p.codigo} · ${p.descripcion}` : p.descripcion,
+              valores: [p.monto],
+              nota: `${monto(p.monto)} · ${parte(p.monto, totalPartidas)}`,
+            }))}
+          />
+        </TarjetaGrafico>
+      ) : (
+        <p className="nota">Este POA se registró sin presupuesto por partida de gasto.</p>
+      )}
+    </div>
+  );
+}
+
+const TIPOS: TipoDocumento[] = ['FIRMADO', 'DIGITAL'];
+
+/** El POA firmado y el digital, para verlos en la página, descargarlos o agregar el que falta. */
+function Documentos({
+  detalle,
+  puedeRegistrar,
+  onCambio,
+  onSesionTerminada,
+}: Readonly<{
+  detalle: DetalleGestion;
+  puedeRegistrar: boolean;
+  onCambio: (d: DetalleGestion) => void;
+  onSesionTerminada: (error: ErrorApi) => void;
+}>) {
+  const notificar = useNotificar();
+  const { documentos, gestion } = detalle;
+  const [elegido, setElegido] = useState<number>();
+  const [agregando, setAgregando] = useState<TipoDocumento>();
+  const [archivo, setArchivo] = useState<File>();
+  const [enviando, setEnviando] = useState(false);
+  const { error, setError, manejar } = useManejoErrores(onSesionTerminada);
+  const vigentes = TIPOS.map((t) => documentos.find((d) => d.tipo === t)).filter((d) => !!d);
+  const visto = documentos.find((d) => d.id === elegido) ?? vigentes[0];
+
+  async function enviar() {
+    if (!agregando) return;
+    if (!archivo) {
+      setError({ mensaje: 'Elija el PDF.', detalles: [] });
+      return;
+    }
+    setEnviando(true);
+    setError(undefined);
+    try {
+      const d = await agregarDocumento(gestion.id, agregando, archivo);
+      onCambio(d);
+      setElegido(d.documentos[0]?.id);
+      notificar(`${ETIQUETA_DOCUMENTO[agregando]} agregado.`);
+      setAgregando(undefined);
+      setArchivo(undefined);
+    } catch (e) {
+      manejar(e);
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <div className="poa-documentos">
+      <section className="tarjeta" aria-labelledby="titulo-docs">
+        <h2 id="titulo-docs">Documentos</h2>
+        <ul className="poa-documentos__lista">
+          {documentos.map((d) => (
+            <li key={d.id}>
+              <button
+                type="button"
+                className="poa-documentos__opcion"
+                aria-pressed={d.id === visto?.id}
+                onClick={() => setElegido(d.id)}
+              >
+                <strong>
+                  {ETIQUETA_DOCUMENTO[d.tipo]}
+                  {!vigentes.includes(d) && ' (anterior)'}
+                </strong>
+                <span>{d.nombre}</span>
+                <span className="nota nota--pequena">
+                  {tamano(d.tamanoBytes)} · {fechaHora(d.registradoEn)}
+                </span>
+              </button>
+              <a className="enlace" href={rutaDocumentoPoa(gestion.id, d.id)} download>
+                Descargar <span className="solo-lector">{d.nombre}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+        {puedeRegistrar && (
+          <div className="formulario__acciones">
+            {TIPOS.map((t) => {
+              const falta = !documentos.some((d) => d.tipo === t);
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  className="boton boton--secundario boton--pequeno"
+                  onClick={() => setAgregando(t)}
+                >
+                  {falta ? 'Agregar' : 'Subir otro'} {t === 'FIRMADO' ? 'firmado' : 'digital'}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+      {visto && (
+        <section className="tarjeta" aria-label={ETIQUETA_DOCUMENTO[visto.tipo]}>
+          <VisorPdf
+            fuente={rutaDocumentoPoa(gestion.id, visto.id)}
+            titulo={`${ETIQUETA_DOCUMENTO[visto.tipo]}: ${visto.nombre}`}
+          />
+        </section>
+      )}
+      {agregando && (
+        <CajonFormulario
+          titulo={`${ETIQUETA_DOCUMENTO[agregando]} de ${gestion.anio}`}
+          subtitulo="Los datos registrados no cambian y los documentos anteriores se conservan."
+          sucio={!!archivo}
+          ocupado={enviando}
+          error={error}
+          textoEnviar="Agregar documento"
+          onEnviar={() => void enviar()}
+          onCerrar={() => {
+            setAgregando(undefined);
+            setArchivo(undefined);
+            setError(undefined);
+          }}
+        >
+          <Campo id="poa-otro-documento" etiqueta="Documento (PDF)" completo>
+            <input
+              id="poa-otro-documento"
+              type="file"
+              accept=".pdf,application/pdf"
+              aria-required="true"
+              onChange={(e) => setArchivo(e.target.files?.[0])}
+            />
+          </Campo>
+        </CajonFormulario>
       )}
     </div>
   );

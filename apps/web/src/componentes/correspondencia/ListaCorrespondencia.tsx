@@ -8,6 +8,7 @@ import {
   type ResumenCorrespondencia,
   type TipoCorrespondencia,
 } from '../../api/correspondencia.ts';
+import { listarProcesamientos } from '../../api/ocr.ts';
 import { ETIQUETA_TIPO, fecha } from '../../formato.ts';
 import { BarraFiltros, Campo, EstadoVacio, Etiqueta, type FiltroAplicado } from '../comunes.tsx';
 import EncabezadoPagina from '../EncabezadoPagina.tsx';
@@ -17,9 +18,11 @@ import { Paginacion } from '../Paginacion.tsx';
 import TablaDatos from '../TablaDatos.tsx';
 import { useManejoErrores } from '../useManejoErrores.ts';
 import EtiquetaResponsable from './EtiquetaResponsable.tsx';
+import Fragmento from './Fragmento.tsx';
 
 interface Props {
   puedeRegistrar: boolean;
+  puedeExtraerTexto: boolean;
   usuarioId: number;
   onSesionTerminada: (error: ErrorApi) => void;
 }
@@ -43,6 +46,7 @@ type Filtro = typeof FILTRO_INICIAL;
  */
 export default function ListaCorrespondencia({
   puedeRegistrar,
+  puedeExtraerTexto,
   usuarioId,
   onSesionTerminada,
 }: Readonly<Props>) {
@@ -56,6 +60,7 @@ export default function ListaCorrespondencia({
     valor: Pagina<ResumenCorrespondencia>;
   }>();
   const [vencidos, setVencidos] = useState(0);
+  const [porRevisar, setPorRevisar] = useState<number>();
   const { error, setError, manejar } = useManejoErrores(onSesionTerminada);
   const clave = JSON.stringify(filtro);
   const resultado = cargado?.clave === clave ? cargado.valor : undefined;
@@ -71,6 +76,18 @@ export default function ListaCorrespondencia({
       vigente = false;
     };
   }, [manejar]);
+
+  useEffect(() => {
+    if (!puedeExtraerTexto) return;
+    let vigente = true;
+    // Solo es el número del botón: si falla, el botón queda sin número.
+    listarProcesamientos({ estado: 'EXTRAIDO' })
+      .then((p) => vigente && setPorRevisar(p.total))
+      .catch(() => {});
+    return () => {
+      vigente = false;
+    };
+  }, [puedeExtraerTexto]);
 
   useEffect(() => {
     let vigente = true;
@@ -148,13 +165,24 @@ export default function ListaCorrespondencia({
     <div className="seccion">
       <EncabezadoPagina
         titulo="Correspondencia"
-        descripcion="Oficios recibidos y emitidos. El sistema no genera correlativos oficiales ni envía comunicaciones."
+        descripcion="Oficios recibidos y emitidos. El sistema no genera correlativos oficiales ni envía comunicaciones. La búsqueda incluye el texto validado de los documentos."
         acciones={
-          puedeRegistrar && (
-            <button type="button" className="boton boton--primario" onClick={() => ir('/nuevo')}>
-              Registrar oficio
-            </button>
-          )
+          <>
+            {puedeExtraerTexto && (
+              <button
+                type="button"
+                className="boton boton--secundario"
+                onClick={() => ir('/textos?estado=EXTRAIDO')}
+              >
+                Textos por revisar{porRevisar === undefined ? '' : ` (${porRevisar})`}
+              </button>
+            )}
+            {puedeRegistrar && (
+              <button type="button" className="boton boton--primario" onClick={() => ir('/nuevo')}>
+                Registrar oficio
+              </button>
+            )}
+          </>
         }
       />
 
@@ -180,6 +208,7 @@ export default function ListaCorrespondencia({
               <input
                 id="filtro-texto"
                 type="search"
+                maxLength={200}
                 placeholder="Asunto, referencia, remitente, destinatario…"
                 value={borrador.texto}
                 onChange={(e) => setBorrador({ ...borrador, texto: e.target.value })}
@@ -261,6 +290,19 @@ export default function ListaCorrespondencia({
                 {c.anulada && <Etiqueta tono="apagada">Anulado</Etiqueta>}
                 {c.camposMinimosFaltantes.length > 0 && (
                   <Etiqueta tono="neutra">Datos incompletos</Etiqueta>
+                )}
+                {c.coincidencia && (
+                  <span className="celda-secundaria coincidencia">
+                    En{' '}
+                    {puedeExtraerTexto ? (
+                      <Link to={ruta(`/textos/${c.coincidencia.procesamientoId}`)}>
+                        {c.coincidencia.documento}
+                      </Link>
+                    ) : (
+                      c.coincidencia.documento
+                    )}
+                    : <Fragmento texto={c.coincidencia.fragmento} />
+                  </span>
                 )}
               </>
             ),

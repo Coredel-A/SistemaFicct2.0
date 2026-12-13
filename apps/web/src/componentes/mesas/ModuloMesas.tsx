@@ -1,5 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link, NavLink, Route, Routes, useParams, useSearchParams } from 'react-router';
+import {
+  Link,
+  NavLink,
+  Route,
+  Routes,
+  useLocation,
+  useParams,
+  useSearchParams,
+} from 'react-router';
 import type { ErrorApi } from '../../api/cliente.ts';
 import {
   cambiarEstadoMesa,
@@ -64,6 +72,7 @@ export default function ModuloMesas({
   onSesionTerminada,
 }: Readonly<Props>) {
   const { ruta } = useNavegacionModulo();
+  const { pathname } = useLocation();
   const comun = { puedeRegistrar, onSesionTerminada };
   return (
     <>
@@ -72,7 +81,8 @@ export default function ModuloMesas({
           <NavLink
             key={t.tipo}
             to={ruta(TRAMO[t.tipo])}
-            end={t.tipo === 'MESA_EXAMINADORA'}
+            // La examinadora es la raíz del módulo: solo se marca en su lista y en su registro.
+            end={t.tipo === 'MESA_EXAMINADORA' && pathname !== ruta('/nueva')}
             className="pestanas__boton"
           >
             {t.nombre}

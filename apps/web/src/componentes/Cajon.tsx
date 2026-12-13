@@ -25,12 +25,16 @@ export default function Cajon({
   useEffect(() => {
     const d = dialogo.current;
     const raiz = document.documentElement;
+    // Al cerrar, el foco vuelve a lo que abrió el panel. El navegador no lo hace solo porque el
+    // diálogo ya se quitó de la página cuando se ejecuta esta limpieza.
+    const previo = document.activeElement;
     d?.showModal();
     // La página de fondo no se desplaza mientras el panel está abierto.
     raiz.style.overflow = 'hidden';
     return () => {
       raiz.style.overflow = '';
       d?.close();
+      if (previo instanceof HTMLElement && previo.isConnected) previo.focus();
     };
   }, []);
 

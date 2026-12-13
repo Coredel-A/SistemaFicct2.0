@@ -33,6 +33,7 @@ export function Campo({
   id,
   etiqueta,
   ayuda,
+  error,
   opcional = false,
   completo = false,
   children,
@@ -40,6 +41,8 @@ export function Campo({
   id: string;
   etiqueta: string;
   ayuda?: ReactNode;
+  /** Se muestra junto al campo; el control lo enlaza con `aria-describedby="<id>-error"`. */
+  error?: string;
   opcional?: boolean;
   /** Ocupa toda la fila. */
   completo?: boolean;
@@ -55,6 +58,11 @@ export function Campo({
       {ayuda && (
         <p id={`${id}-ayuda`} className="campo__ayuda">
           {ayuda}
+        </p>
+      )}
+      {error && (
+        <p id={`${id}-error`} className="campo__error">
+          {error}
         </p>
       )}
     </div>

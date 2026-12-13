@@ -1,24 +1,37 @@
 package bo.edu.uagrm.ficct.api.solicitudes;
 
+import bo.edu.uagrm.ficct.api.planificacion.DocumentosPlanificacion;
 import bo.edu.uagrm.ficct.api.seguridad.UsuarioAutenticado;
 import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.Adjunto;
-import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.Comparacion;
-import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.CuposPeriodo;
+import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.CambioFechas;
 import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.Detalle;
+import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.DetalleTemporada;
+import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.EstadoTemporada;
+import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.FilaTemporada;
+import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.FiltroRequisitos;
+import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.LecturaDocumento;
 import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.LimiteMaterias;
+import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.NuevaDeterminacion;
+import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.NuevaTemporada;
 import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.NuevaVersionRequisitos;
-import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.NuevoCupoReferencia;
 import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.NuevoLimiteMaterias;
-import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.OrdenComparacion;
+import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.OrdenSolicitudes;
 import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.Pagina;
 import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.Resumen;
+import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.RevisionRequisitos;
+import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.SituacionSolicitud;
 import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.SolicitudActuacion;
+import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.SolicitudAnulacion;
+import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.SolicitudCorreccion;
 import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.SolicitudDerivacion;
+import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.SolicitudFinalizacion;
 import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.SolicitudRegistro;
 import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.SolicitudRespuestaExterna;
+import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.Temporada;
 import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.TipoTramite;
 import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.VersionRequisitos;
 import bo.edu.uagrm.ficct.api.solicitudes.SolicitudRepositorio.Filtro;
+import bo.edu.uagrm.ficct.api.solicitudes.TemporadaRepositorio.FiltroSolicitudes;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.nio.charset.StandardCharsets;
@@ -41,8 +54,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * Solicitudes estudiantiles, catálogo de requisitos y casos especiales (Incremento 3). No hay
- * operaciones de borrado, corrección, cambio de estado ni decisión.
+ * Temporadas de recepción, solicitudes estudiantiles y requisitos (Incremento 3). No hay
+ * operaciones de borrado ni de cambio manual de estado.
  */
 @RestController
 public class SolicitudController {
@@ -50,14 +63,23 @@ public class SolicitudController {
   private final SolicitudService solicitudes;
   private final SolicitudAdjuntoService adjuntos;
   private final CasosEspecialesService casos;
+  private final ResolucionService resoluciones;
+  private final TemporadaService temporadas;
+  private final LecturaDocumentoService lecturas;
 
   public SolicitudController(
       SolicitudService solicitudes,
       SolicitudAdjuntoService adjuntos,
-      CasosEspecialesService casos) {
+      CasosEspecialesService casos,
+      ResolucionService resoluciones,
+      TemporadaService temporadas,
+      LecturaDocumentoService lecturas) {
     this.solicitudes = solicitudes;
     this.adjuntos = adjuntos;
     this.casos = casos;
+    this.resoluciones = resoluciones;
+    this.temporadas = temporadas;
+    this.lecturas = lecturas;
   }
 
   // ---------- catálogo ----------
@@ -82,6 +104,82 @@ public class SolicitudController {
     return solicitudes.registrarVersion(codigo, solicitud, actor, request.getRemoteAddr());
   }
 
+  // ---------- temporadas ----------
+
+  @GetMapping("/api/temporadas")
+  public Pagina<Temporada> temporadas(
+      @RequestParam(required = false) String tipoTramite,
+      @RequestParam(required = false) EstadoTemporada estado,
+      @RequestParam(defaultValue = "0") int pagina,
+      @RequestParam(defaultValue = "20") int tamano) {
+    return temporadas.listar(tipoTramite, estado, pagina, tamano);
+  }
+
+  /**
+   * Parte {@code datos} (JSON) y, si se tiene, {@code documento}: el PDF que autoriza las fechas.
+   */
+  @PostMapping(path = "/api/temporadas", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  @ResponseStatus(HttpStatus.CREATED)
+  public DetalleTemporada crearTemporada(
+      @Valid @RequestPart("datos") NuevaTemporada datos,
+      @RequestPart(value = "documento", required = false) MultipartFile documento,
+      @AuthenticationPrincipal UsuarioAutenticado actor,
+      HttpServletRequest request) {
+    return temporadas.crear(datos, documento, actor, request.getRemoteAddr());
+  }
+
+  @GetMapping("/api/temporadas/{id}")
+  public DetalleTemporada temporada(@PathVariable long id) {
+    return temporadas.detalle(id);
+  }
+
+  /** Descarga el documento que autoriza unas fechas de la temporada. */
+  @GetMapping("/api/temporadas/{id}/documentos/{documentoId}")
+  public ResponseEntity<InputStreamResource> documentoDeTemporada(
+      @PathVariable long id,
+      @PathVariable long documentoId,
+      @AuthenticationPrincipal UsuarioAutenticado actor,
+      HttpServletRequest request) {
+    return DocumentosPlanificacion.respuesta(
+        temporadas.documento(id, documentoId, actor, request.getRemoteAddr()));
+  }
+
+  /** Amplía el plazo o corrige las fechas. Mismas partes que al crear. */
+  @PostMapping(path = "/api/temporadas/{id}/fechas", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  @ResponseStatus(HttpStatus.CREATED)
+  public DetalleTemporada cambiarFechas(
+      @PathVariable long id,
+      @Valid @RequestPart("datos") CambioFechas datos,
+      @RequestPart(value = "documento", required = false) MultipartFile documento,
+      @AuthenticationPrincipal UsuarioAutenticado actor,
+      HttpServletRequest request) {
+    return temporadas.cambiarFechas(id, datos, documento, actor, request.getRemoteAddr());
+  }
+
+  @GetMapping("/api/temporadas/{id}/solicitudes")
+  public Pagina<FilaTemporada> solicitudesDeTemporada(
+      @PathVariable long id,
+      @RequestParam(required = false) String texto,
+      @RequestParam(required = false) SituacionSolicitud situacion,
+      @RequestParam(required = false) FiltroRequisitos requisitos,
+      @RequestParam(defaultValue = "PPA_DESCENDENTE") OrdenSolicitudes orden,
+      @RequestParam(defaultValue = "0") int pagina,
+      @RequestParam(defaultValue = "20") int tamano) {
+    return temporadas.solicitudes(
+        id,
+        new FiltroSolicitudes(
+            SolicitudService.texto(texto), situacion, requisitos, orden, pagina, tamano));
+  }
+
+  /** Pasa a revisión todas las solicitudes recibidas de la temporada. */
+  @PostMapping("/api/temporadas/{id}/revision")
+  public DetalleTemporada revisarTemporada(
+      @PathVariable long id,
+      @AuthenticationPrincipal UsuarioAutenticado actor,
+      HttpServletRequest request) {
+    return temporadas.pasarARevision(id, actor, request.getRemoteAddr());
+  }
+
   // ---------- solicitudes ----------
 
   @GetMapping("/api/solicitudes")
@@ -89,9 +187,10 @@ public class SolicitudController {
       @RequestParam(required = false) String tipoTramite,
       @RequestParam(required = false) String periodo,
       @RequestParam(required = false) String texto,
+      @RequestParam(required = false) SituacionSolicitud situacion,
       @RequestParam(defaultValue = "0") int pagina,
       @RequestParam(defaultValue = "20") int tamano) {
-    return solicitudes.buscar(new Filtro(tipoTramite, periodo, texto, pagina, tamano));
+    return solicitudes.buscar(new Filtro(tipoTramite, periodo, texto, situacion, pagina, tamano));
   }
 
   @PostMapping("/api/solicitudes")
@@ -101,6 +200,21 @@ public class SolicitudController {
       @AuthenticationPrincipal UsuarioAutenticado actor,
       HttpServletRequest request) {
     return solicitudes.registrar(solicitud, actor, request.getRemoteAddr());
+  }
+
+  /** Lee un documento y sugiere datos para el registro. No guarda nada. */
+  @PostMapping(path = "/api/solicitudes/lectura", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  public LecturaDocumento leerDocumento(
+      @RequestPart("archivo") MultipartFile archivo,
+      @AuthenticationPrincipal UsuarioAutenticado actor,
+      HttpServletRequest request) {
+    return lecturas.leer(archivo, actor, request.getRemoteAddr());
+  }
+
+  /** Periodos ya usados en solicitudes o temporadas, para elegirlos igual que antes. */
+  @GetMapping("/api/solicitudes/periodos")
+  public List<String> periodos() {
+    return solicitudes.periodos();
   }
 
   @GetMapping("/api/solicitudes/{id}")
@@ -136,6 +250,63 @@ public class SolicitudController {
       @AuthenticationPrincipal UsuarioAutenticado actor,
       HttpServletRequest request) {
     return solicitudes.registrarRespuestaExterna(id, solicitud, actor, request.getRemoteAddr());
+  }
+
+  @PostMapping("/api/solicitudes/{id}/requisitos")
+  @ResponseStatus(HttpStatus.CREATED)
+  public Detalle verificarRequisitos(
+      @PathVariable long id,
+      @Valid @RequestBody RevisionRequisitos solicitud,
+      @AuthenticationPrincipal UsuarioAutenticado actor,
+      HttpServletRequest request) {
+    return resoluciones.verificarRequisitos(id, solicitud, actor, request.getRemoteAddr());
+  }
+
+  @PostMapping("/api/solicitudes/{id}/revision")
+  public Detalle revision(
+      @PathVariable long id,
+      @AuthenticationPrincipal UsuarioAutenticado actor,
+      HttpServletRequest request) {
+    return resoluciones.iniciarRevision(id, actor, request.getRemoteAddr());
+  }
+
+  @PostMapping("/api/solicitudes/{id}/finalizacion")
+  public Detalle finalizacion(
+      @PathVariable long id,
+      @Valid @RequestBody SolicitudFinalizacion solicitud,
+      @AuthenticationPrincipal UsuarioAutenticado actor,
+      HttpServletRequest request) {
+    return resoluciones.finalizar(id, solicitud, actor, request.getRemoteAddr());
+  }
+
+  /** Lo que resolvieron las autoridades (CU-11). */
+  @PostMapping("/api/solicitudes/{id}/determinaciones")
+  @ResponseStatus(HttpStatus.CREATED)
+  public Detalle determinacion(
+      @PathVariable long id,
+      @Valid @RequestBody NuevaDeterminacion solicitud,
+      @AuthenticationPrincipal UsuarioAutenticado actor,
+      HttpServletRequest request) {
+    return resoluciones.registrarDeterminacion(id, solicitud, actor, request.getRemoteAddr());
+  }
+
+  @PostMapping("/api/solicitudes/{id}/correcciones")
+  @ResponseStatus(HttpStatus.CREATED)
+  public Detalle correccion(
+      @PathVariable long id,
+      @Valid @RequestBody SolicitudCorreccion solicitud,
+      @AuthenticationPrincipal UsuarioAutenticado actor,
+      HttpServletRequest request) {
+    return resoluciones.corregir(id, solicitud, actor, request.getRemoteAddr());
+  }
+
+  @PostMapping("/api/solicitudes/{id}/anulacion")
+  public Detalle anulacion(
+      @PathVariable long id,
+      @Valid @RequestBody SolicitudAnulacion solicitud,
+      @AuthenticationPrincipal UsuarioAutenticado actor,
+      HttpServletRequest request) {
+    return resoluciones.anular(id, solicitud, actor, request.getRemoteAddr());
   }
 
   @PostMapping(
@@ -188,28 +359,5 @@ public class SolicitudController {
       @AuthenticationPrincipal UsuarioAutenticado actor,
       HttpServletRequest request) {
     return casos.cambiarLimite(solicitud, actor, request.getRemoteAddr());
-  }
-
-  @GetMapping("/api/casos-especiales/cupos")
-  public CuposPeriodo cupos(@RequestParam String periodo) {
-    return casos.cupos(periodo);
-  }
-
-  @PostMapping("/api/casos-especiales/cupos")
-  @ResponseStatus(HttpStatus.CREATED)
-  public CuposPeriodo registrarCupo(
-      @Valid @RequestBody NuevoCupoReferencia solicitud,
-      @AuthenticationPrincipal UsuarioAutenticado actor,
-      HttpServletRequest request) {
-    return casos.registrarCupo(solicitud, actor, request.getRemoteAddr());
-  }
-
-  @GetMapping("/api/casos-especiales/comparacion")
-  public Comparacion comparacion(
-      @RequestParam String periodo,
-      @RequestParam(required = false) OrdenComparacion orden,
-      @AuthenticationPrincipal UsuarioAutenticado actor,
-      HttpServletRequest request) {
-    return casos.comparar(periodo, orden, actor, request.getRemoteAddr());
   }
 }

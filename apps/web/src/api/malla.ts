@@ -106,6 +106,9 @@ export interface MateriaMalla {
   semestre: number | null;
   electiva: boolean;
   grupoElectivo: string | null;
+  /** Área y mención como las nombra la fuente; el sistema no las interpreta. */
+  area?: string | null;
+  mencion?: string | null;
 }
 
 /** Prerrequisito según la fuente: de la materia requerida (origen) a la que la requiere. */
@@ -126,30 +129,54 @@ export interface DetalleMalla {
   aviso: string;
 }
 
-export interface NuevaMateria {
+/** Materia de un borrador: sigla, nombre y semestre pueden faltar mientras se planifica. */
+export interface MateriaBorrador {
+  /** Identifica a la materia dentro del borrador aunque cambie su sigla. */
+  clave: string;
   sigla: string;
   nombre: string;
   semestre: number | null;
   electiva: boolean;
   grupoElectivo: string | null;
+  area: string | null;
+  mencion: string | null;
+  /** La leyó el sistema de un archivo y nadie la confirmó todavía. */
+  porComprobar: boolean;
+  prerrequisitos: { clave: string; nota: string | null }[];
 }
 
-export interface NuevaRelacion {
-  origen: string;
-  destino: string;
-  nota: string | null;
-}
-
-export interface NuevaVersionMalla {
-  carreraCodigo: string;
-  carreraNombre: string;
+export interface ContenidoBorrador {
+  carreraCodigo: string | null;
+  carreraNombre: string | null;
   planCodigo: string | null;
   vigenteDesde: string | null;
-  duracionAnios: number;
-  cantidadSemestres: number;
+  duracionAnios: number | null;
+  cantidadSemestres: number | null;
+  materias: MateriaBorrador[];
+}
+
+export interface ResumenBorrador {
+  id: number;
+  version: number;
+  carreraNombre: string | null;
+  planCodigo: string | null;
+  materias: number;
   basadaEnId: number | null;
-  materias: NuevaMateria[];
-  relaciones: NuevaRelacion[];
+  basadaEnNumero: number | null;
+  actualizadoEn: string;
+  actualizadoPor: Persona;
+}
+
+export interface Borrador {
+  resumen: ResumenBorrador;
+  contenido: ContenidoBorrador;
+}
+
+/** Lo reconocido en un archivo; no queda guardado. */
+export interface LecturaMalla {
+  cantidadSemestres: number | null;
+  materias: MateriaBorrador[];
+  avisos: string[];
 }
 
 export function listarMallas(
@@ -179,12 +206,56 @@ export function obtenerConfiguracionDocumento(): Promise<ConfiguracionDocumentoM
   return solicitar<ConfiguracionDocumentoMalla>('/api/mallas/configuracion-documento');
 }
 
-/** Registra la versión y su documento fuente en una sola petición multipart. */
-export function registrarMalla(datos: NuevaVersionMalla, documento: File): Promise<DetalleMalla> {
+const BORRADORES = '/api/mallas/borradores';
+
+/** Lee una malla de una hoja de cálculo, un PDF o una imagen. No guarda nada. */
+export function leerMalla(archivo: File): Promise<LecturaMalla> {
   const cuerpo = new FormData();
-  cuerpo.append('datos', new Blob([JSON.stringify(datos)], { type: 'application/json' }));
+  cuerpo.append('archivo', archivo);
+  return solicitar<LecturaMalla>('/api/mallas/lectura', { metodo: 'POST', cuerpo });
+}
+
+export function listarBorradores(): Promise<ResumenBorrador[]> {
+  return solicitar<ResumenBorrador[]>(BORRADORES);
+}
+
+export function crearBorrador(
+  contenido: ContenidoBorrador,
+  basadaEnId: number | null = null,
+): Promise<Borrador> {
+  return solicitar<Borrador>(BORRADORES, { metodo: 'POST', cuerpo: { basadaEnId, contenido } });
+}
+
+export function obtenerBorrador(id: number): Promise<Borrador> {
+  return solicitar<Borrador>(`${BORRADORES}/${id}`);
+}
+
+/** `version` es la que se estaba viendo: la API rechaza el cambio si otra ventana guardó antes. */
+export function guardarBorrador(
+  id: number,
+  version: number,
+  contenido: ContenidoBorrador,
+): Promise<Borrador> {
+  return solicitar<Borrador>(`${BORRADORES}/${id}`, {
+    metodo: 'PUT',
+    cuerpo: { version, contenido },
+  });
+}
+
+export function descartarBorrador(id: number): Promise<void> {
+  return solicitar<void>(`${BORRADORES}/${id}/descarte`, { metodo: 'POST' });
+}
+
+/** Registra el borrador como versión, con el documento aprobado. */
+export function registrarBorrador(
+  id: number,
+  version: number,
+  documento: File,
+): Promise<DetalleMalla> {
+  const cuerpo = new FormData();
+  cuerpo.append('version', String(version));
   cuerpo.append('documento', documento);
-  return solicitar<DetalleMalla>('/api/mallas', { metodo: 'POST', cuerpo });
+  return solicitar<DetalleMalla>(`${BORRADORES}/${id}/registro`, { metodo: 'POST', cuerpo });
 }
 
 /** Ruta de descarga del documento fuente (la API exige sesión y audita la descarga). */

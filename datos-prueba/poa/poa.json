@@ -1,0 +1,67 @@
+{
+  "aviso": "Datos ficticios para probar el módulo POA. No corresponden a ningún POA real de la carrera.",
+  "gestiones": {
+    "2022": [
+      ["1.1", "Equipamiento de laboratorios de computación", "Equipos instalados", "20 equipos", "Jefatura de laboratorio", 168000, 100, 161200, "CUMPLIDA"],
+      ["1.2", "Mantenimiento de laboratorios", "Laboratorios atendidos", "4 laboratorios", "Jefatura de laboratorio", 42000, 100, 41350.5, "CUMPLIDA"],
+      ["2.1", "Capacitación docente en herramientas digitales", "Docentes capacitados", "30 docentes", "Coordinación Académica", 28000, 80, 21400, "EN_CURSO"],
+      ["2.2", "Actualización bibliográfica", "Títulos adquiridos", "60 títulos", "Coordinación Académica", 24000, 50, 11800, "EN_CURSO"],
+      ["3.1", "Feria de proyectos estudiantiles", "Ferias realizadas", "1 feria", "Dirección de Carrera", 18000, 100, 17650, "CUMPLIDA"],
+      ["4.1", "Material de escritorio y suministros", "Entregas realizadas", "2 entregas", "Secretaría", 20000, 100, 19800, "CUMPLIDA"]
+    ],
+    "2023": [
+      ["1.1", "Equipamiento de laboratorios de computación", "Equipos instalados", "24 equipos", "Jefatura de laboratorio", 186000, 100, 183900, "CUMPLIDA"],
+      ["1.2", "Mantenimiento de laboratorios", "Laboratorios atendidos", "4 laboratorios", "Jefatura de laboratorio", 45000, 100, 44100, "CUMPLIDA"],
+      ["2.1", "Capacitación docente en herramientas digitales", "Docentes capacitados", "35 docentes", "Coordinación Académica", 30000, 100, 29500, "CUMPLIDA"],
+      ["2.2", "Actualización bibliográfica", "Títulos adquiridos", "60 títulos", "Coordinación Académica", 25000, 60, 14200, "EN_CURSO"],
+      ["3.1", "Feria de proyectos estudiantiles", "Ferias realizadas", "1 feria", "Dirección de Carrera", 19500, 100, 19500, "CUMPLIDA"],
+      ["3.2", "Seminario de investigación en sistemas", "Seminarios realizados", "2 seminarios", "Coordinación Académica", 16500, 50, 7900, "EN_CURSO"],
+      ["4.1", "Material de escritorio y suministros", "Entregas realizadas", "2 entregas", "Secretaría", 22000, 100, 21750, "CUMPLIDA"]
+    ],
+    "2024": [
+      ["1.1", "Equipamiento de laboratorios de computación", "Equipos instalados", "15 equipos", "Jefatura de laboratorio", 142000, 70, 96500, "EN_CURSO"],
+      ["1.2", "Mantenimiento de laboratorios", "Laboratorios atendidos", "5 laboratorios", "Jefatura de laboratorio", 52000, 100, 51200, "CUMPLIDA"],
+      ["2.1", "Capacitación docente en herramientas digitales", "Docentes capacitados", "35 docentes", "Coordinación Académica", 32000, 90, 27800, "EN_CURSO"],
+      ["2.2", "Actualización bibliográfica", "Títulos adquiridos", "40 títulos", "Coordinación Académica", 18000, 100, 17600, "CUMPLIDA"],
+      ["3.1", "Feria de proyectos estudiantiles", "Ferias realizadas", "2 ferias", "Dirección de Carrera", 31000, 100, 30400, "CUMPLIDA"],
+      ["3.2", "Seminario de investigación en sistemas", "Seminarios realizados", "2 seminarios", "Coordinación Académica", 17000, 100, 16300, "CUMPLIDA"],
+      ["4.1", "Material de escritorio y suministros", "Entregas realizadas", "2 entregas", "Secretaría", 23000, 100, 22900, "CUMPLIDA"]
+    ],
+    "2025": [
+      ["1.1", "Equipamiento de laboratorios de computación", "Equipos instalados", "30 equipos", "Jefatura de laboratorio", 214000, 100, 209800, "CUMPLIDA"],
+      ["1.2", "Mantenimiento de laboratorios", "Laboratorios atendidos", "5 laboratorios", "Jefatura de laboratorio", 55000, 100, 54300, "CUMPLIDA"],
+      ["1.3", "Licencias de software académico", "Licencias vigentes", "3 licencias", "Jefatura de laboratorio", 48000, 100, 47250, "CUMPLIDA"],
+      ["2.1", "Capacitación docente en herramientas digitales", "Docentes capacitados", "40 docentes", "Coordinación Académica", 35000, 100, 34600, "CUMPLIDA"],
+      ["2.2", "Actualización bibliográfica", "Títulos adquiridos", "40 títulos", "Coordinación Académica", 18500, 40, 6900, "EN_CURSO"],
+      ["3.1", "Feria de proyectos estudiantiles", "Ferias realizadas", "2 ferias", "Dirección de Carrera", 33000, 100, 32850, "CUMPLIDA"],
+      ["4.1", "Material de escritorio y suministros", "Entregas realizadas", "2 entregas", "Secretaría", 24500, 100, 24500, "CUMPLIDA"]
+    ],
+    "2026": [
+      ["1.1", "Equipamiento de laboratorios de computación", "Equipos instalados", "28 equipos", "Jefatura de laboratorio", 205000, 75, 148600, "EN_CURSO"],
+      ["1.2", "Mantenimiento de laboratorios", "Laboratorios atendidos", "5 laboratorios", "Jefatura de laboratorio", 58000, 100, 56900, "CUMPLIDA"],
+      ["1.3", "Licencias de software académico", "Licencias vigentes", "4 licencias", "Jefatura de laboratorio", 61000, 100, 60200, "CUMPLIDA"],
+      ["2.1", "Capacitación docente en herramientas digitales", "Docentes capacitados", "40 docentes", "Coordinación Académica", 36000, 60, 19800, "EN_CURSO"],
+      ["2.2", "Actualización bibliográfica", "Títulos adquiridos", "40 títulos", "Coordinación Académica", 19000, null, null, null],
+      ["3.1", "Feria de proyectos estudiantiles", "Ferias realizadas", "2 ferias", "Dirección de Carrera", 34000, 100, 33100, "CUMPLIDA"],
+      ["3.2", "Seminario de investigación en sistemas", "Seminarios realizados", "2 seminarios", "Coordinación Académica", 18000, 50, 8700, "EN_CURSO"],
+      ["4.1", "Material de escritorio y suministros", "Entregas realizadas", "2 entregas", "Secretaría", 25000, 100, 24350, "CUMPLIDA"]
+    ],
+    "2027": [
+      ["1.1", "Equipamiento de laboratorios de computación", "Equipos instalados", "32 equipos", "Jefatura de laboratorio", 232000],
+      ["1.2", "Mantenimiento de laboratorios", "Laboratorios atendidos", "6 laboratorios", "Jefatura de laboratorio", 64500],
+      ["1.3", "Licencias de software académico", "Licencias vigentes", "4 licencias", "Jefatura de laboratorio", 62800],
+      ["2.1", "Capacitación docente en herramientas digitales", "Docentes capacitados", "45 docentes", "Coordinación Académica", 38500.5],
+      ["2.3", "Autoevaluación con fines de acreditación", "Informes concluidos", "1 informe", "Dirección de Carrera", 45000],
+      ["3.1", "Feria de proyectos estudiantiles", "Ferias realizadas", "2 ferias", "Dirección de Carrera", 35200],
+      ["4.1", "Material de escritorio y suministros", "Entregas realizadas", "2 entregas", "Secretaría", 26000]
+    ]
+  },
+  "partidas": {
+    "2022": [["20000", "Servicios no personales", 88000], ["30000", "Materiales y suministros", 44000], ["40000", "Activos reales", 168000]],
+    "2023": [["20000", "Servicios no personales", 111000], ["30000", "Materiales y suministros", 47000], ["40000", "Activos reales", 186000]],
+    "2024": [["20000", "Servicios no personales", 132000], ["30000", "Materiales y suministros", 41000], ["40000", "Activos reales", 142000]],
+    "2025": [["20000", "Servicios no personales", 171000], ["30000", "Materiales y suministros", 43000], ["40000", "Activos reales", 214000]],
+    "2026": [["20000", "Servicios no personales", 207000], ["30000", "Materiales y suministros", 44000], ["40000", "Activos reales", 205000]],
+    "2027": [["20000", "Servicios no personales", 246000], ["30000", "Materiales y suministros", 26000], ["40000", "Activos reales", 232000.5]]
+  }
+}

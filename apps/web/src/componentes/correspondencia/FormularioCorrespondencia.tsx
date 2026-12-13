@@ -1,22 +1,29 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { ErrorApi } from '../../api/cliente.ts';
 import {
   CAMPOS_MINIMOS,
+  configuracionAdjuntos,
   registrarCorrespondencia,
   registrarReiterativa,
+  type ConfiguracionAdjuntos,
   type DetalleCorrespondencia,
   type NuevaCorrespondencia,
   type TipoCorrespondencia,
 } from '../../api/correspondencia.ts';
+import { configuracionOcr, type ConfiguracionOcr } from '../../api/ocr.ts';
 import EncabezadoPagina, { type Miga } from '../EncabezadoPagina.tsx';
 import MensajeError from '../MensajeError.tsx';
 import { useAvisoCambios } from '../navegacion.tsx';
 import { useManejoErrores } from '../useManejoErrores.ts';
+import CampoDocumento from './CampoDocumento.tsx';
+import { adjuntarDocumento, admiteTexto, motivoDe, problemaDeArchivo } from './documento.ts';
 
 interface Props {
   /** Si se indica, registra una reiterativa relacionada con ese oficio (siempre emitida). */
   reiterativaDe?: number;
-  onGuardado: (detalle: DetalleCorrespondencia) => void;
+  puedeExtraerTexto: boolean;
+  /** Si el oficio se registró pero algo falló con su documento, `problema` lo explica. */
+  onGuardado: (detalle: DetalleCorrespondencia, problema?: string) => void;
   onCancelar: () => void;
   /** Ruta de navegación hasta la pantalla anterior. */
   migas?: Miga[];
@@ -43,6 +50,7 @@ const VACIO: NuevaCorrespondencia = {
  */
 export default function FormularioCorrespondencia({
   reiterativaDe,
+  puedeExtraerTexto,
   onGuardado,
   onCancelar,
   migas,
@@ -54,10 +62,33 @@ export default function FormularioCorrespondencia({
     tipo: esReiterativa ? 'EMITIDA' : 'RECIBIDA',
   });
   const [datos, setDatos] = useState(inicial);
-  const sucio = JSON.stringify(datos) !== JSON.stringify(inicial);
+  const [configuracion, setConfiguracion] = useState<ConfiguracionAdjuntos>();
+  const [ocr, setOcr] = useState<ConfiguracionOcr>();
+  const [archivo, setArchivo] = useState<File>();
+  const [extraer, setExtraer] = useState(false);
+  const sucio = archivo !== undefined || JSON.stringify(datos) !== JSON.stringify(inicial);
   const { aviso, liberar } = useAvisoCambios(sucio);
   const [guardando, setGuardando] = useState(false);
   const { error, setError, manejar } = useManejoErrores(onSesionTerminada);
+
+  useEffect(() => {
+    let vigente = true;
+    configuracionAdjuntos()
+      .then((c) => vigente && setConfiguracion(c))
+      .catch((e: unknown) => vigente && manejar(e));
+    if (puedeExtraerTexto) {
+      // Sin esta configuración solo falta la opción de extraer texto: el alta sigue disponible.
+      configuracionOcr()
+        .then((c) => vigente && setOcr(c))
+        .catch(() => {});
+    }
+    return () => {
+      vigente = false;
+    };
+  }, [manejar, puedeExtraerTexto]);
+
+  const problemaArchivo =
+    archivo && configuracion ? problemaDeArchivo(archivo, configuracion) : undefined;
 
   const campo = (clave: keyof NuevaCorrespondencia) => ({
     value: datos[clave] ?? '',
@@ -98,8 +129,18 @@ export default function FormularioCorrespondencia({
               fechaEmision: datos.fechaEmision,
               fechaSeguimiento: datos.fechaSeguimiento,
             });
+      // Desde aquí el oficio ya existe: un fallo con el documento no debe repetir el registro.
+      let problema: string | undefined;
+      if (archivo) {
+        const conTexto = extraer && ocr?.habilitado === true && admiteTexto(archivo, ocr);
+        try {
+          problema = await adjuntarDocumento(guardado.id, archivo, conTexto);
+        } catch (e) {
+          problema = `El oficio se registró, pero el documento no se pudo adjuntar: ${motivoDe(e)}`;
+        }
+      }
       liberar();
-      onGuardado(guardado);
+      onGuardado(guardado, problema);
     } catch (e) {
       manejar(e);
     } finally {
@@ -231,10 +272,34 @@ export default function FormularioCorrespondencia({
           </div>
         </div>
 
+        {configuracion?.cargaHabilitada && (
+          <div className="rejilla-campos">
+            <CampoDocumento
+              id="c-documento"
+              configuracion={configuracion}
+              ocr={ocr}
+              archivo={archivo}
+              onArchivo={setArchivo}
+              extraer={extraer}
+              onExtraer={setExtraer}
+              opcional
+            />
+          </div>
+        )}
+        {configuracion && !configuracion.cargaHabilitada && (
+          <p className="nota nota--pequena">
+            La carga de documentos está deshabilitada hasta aprobar la retención y los respaldos.
+          </p>
+        )}
+
         <MensajeError error={error} />
 
         <div className="formulario__acciones">
-          <button type="submit" className="boton boton--primario" disabled={guardando}>
+          <button
+            type="submit"
+            className="boton boton--primario"
+            disabled={guardando || problemaArchivo !== undefined}
+          >
             {guardando && <span className="indicador-carga" aria-hidden="true" />}
             {esReiterativa ? 'Registrar reiterativa' : 'Registrar oficio'}
           </button>

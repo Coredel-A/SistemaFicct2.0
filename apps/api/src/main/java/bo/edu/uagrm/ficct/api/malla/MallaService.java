@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.LongConsumer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -330,6 +331,17 @@ public class MallaService {
   @PreAuthorize(ADMINISTRAR)
   public DetalleVersion registrar(
       NuevaVersionMalla s, MultipartFile documento, UsuarioAutenticado actor, String ip) {
+    return registrar(s, documento, actor, ip, id -> {});
+  }
+
+  /** {@code alGuardar} recibe el id de la versión dentro de la misma transacción. */
+  @PreAuthorize(ADMINISTRAR)
+  public DetalleVersion registrar(
+      NuevaVersionMalla s,
+      MultipartFile documento,
+      UsuarioAutenticado actor,
+      String ip,
+      LongConsumer alGuardar) {
     documentos.exigirCargaHabilitada();
     exigirAlcance(s);
     Map<String, NuevaMateria> materias = validarMaterias(s.materias(), s.cantidadSemestres());
@@ -356,7 +368,11 @@ public class MallaService {
         throw e;
       }
       ArchivoValidado validado = archivo;
-      return transaccion.execute(estado -> guardar(s, carrera, relaciones, validado, actor, ip));
+      return transaccion.execute(estado -> {
+        DetalleVersion detalle = guardar(s, carrera, relaciones, validado, actor, ip);
+        alGuardar.accept(detalle.version().id());
+        return detalle;
+      });
     } finally {
       documentos.descartar(archivo);
     }
@@ -397,7 +413,9 @@ public class MallaService {
               m.nombre().strip(),
               m.semestre(),
               m.electiva(),
-              texto(m.grupoElectivo()));
+              texto(m.grupoElectivo()),
+              texto(m.area()),
+              texto(m.mencion()));
       ids.put(clave(m.sigla()), materiaId);
     }
     for (NuevaRelacion r : relaciones) {

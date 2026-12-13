@@ -74,6 +74,7 @@ class SolicitudesTests extends PruebaIntegracionApi {
   }
 
   private long registrar(MockHttpSession sesion, Map<String, ?> datos) throws Exception {
+    abrirTemporada((String) datos.get("tipoTramite"), (String) datos.get("periodo"));
     return leer(enviar(sesion, "/api/solicitudes", datos).andExpect(status().isCreated()))
         .get("id")
         .asLong();
@@ -105,9 +106,9 @@ class SolicitudesTests extends PruebaIntegracionApi {
         // El límite de materias no se extiende a otros trámites (DEC-F-003).
         .andExpect(jsonPath("$.limiteMaterias").doesNotExist())
         .andExpect(jsonPath("$.ppa").doesNotExist())
-        // Sin estado ni decisión: solo hechos derivados.
-        .andExpect(jsonPath("$.estado").doesNotExist())
-        .andExpect(jsonPath("$.decision").doesNotExist())
+        // La situación se deduce de los hechos; registrar no resuelve nada.
+        .andExpect(jsonPath("$.situacion").value("RECIBIDA"))
+        .andExpect(jsonPath("$.determinaciones.length()").value(0))
         .andExpect(jsonPath("$.indicadores.derivaciones").value(0));
 
     mvc.perform(get("/api/solicitudes").param("texto", nombre).session(sesion))
@@ -142,45 +143,42 @@ class SolicitudesTests extends PruebaIntegracionApi {
   }
 
   @Test
-  void la_exencion_cup_psa_no_esta_habilitada_hasta_validar_sus_requisitos() throws Exception {
-    MockHttpSession director = sesionDe(Perfil.DIRECTOR);
-
-    enviar(director, "/api/solicitudes", solicitud("EXENCION_CUP_PSA", "Estudiante ficticio"))
-        .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.codigo").value("TIPO_TRAMITE_NO_HABILITADO"));
-    // Tampoco se pueden cargar requisitos inferidos para ese trámite (DEC-F-008).
-    enviar(
-            director,
-            "/api/tramites/EXENCION_CUP_PSA/requisitos",
-            Map.of(
-                "fuente",
-                "Fuente ficticia",
-                "vigenteDesde",
-                hoy().toString(),
-                "requisitos",
-                List.of(Map.of("descripcion", "Título ficticio", "origen", "BASE"))))
-        .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.codigo").value("TIPO_TRAMITE_NO_HABILITADO"));
-
-    mvc.perform(get("/api/tramites").session(director))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$[?(@.codigo == 'EXENCION_CUP_PSA')].habilitado").value(false));
+  void la_exencion_cup_psa_se_recibe_con_su_lista_inicial_de_requisitos() throws Exception {
+    MockHttpSession sesion = sesionDe(Perfil.SECRETARIA);
+    Map<String, Object> datos = solicitud("EXENCION_CUP_PSA", "Profesional ficticio");
+    datos.put("fechaRecepcion", hoy().toString());
+    detalle(sesion, registrar(sesion, datos))
+        .andExpect(jsonPath("$.requisitos.requisitos.length()").value(6))
+        // La lista inicial la cargó la migración: no la registró una persona.
+        .andExpect(jsonPath("$.requisitos.registradoPor").doesNotExist());
   }
 
   @Test
-  void ppa_y_materias_solo_se_admiten_en_casos_especiales() throws Exception {
+  void cada_tramite_admite_solo_los_datos_con_que_se_analiza() throws Exception {
     MockHttpSession sesion = sesionDe(Perfil.COORDINACION);
-    Map<String, Object> datos = solicitud("CAMBIO_RESIDENCIA", "Estudiante ficticio");
-    datos.put("ppa", 70);
-    enviar(sesion, "/api/solicitudes", datos)
-        .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.codigo").value("DATOS_SOLO_CASO_ESPECIAL"));
+    // Cambio de residencia: PPA y procedencia, sin materias.
+    Map<String, Object> residencia = solicitud("CAMBIO_RESIDENCIA", "Estudiante ficticio");
+    residencia.put("ppa", 70);
+    residencia.put("procedencia", "Ciudad ficticia");
+    detalle(sesion, registrar(sesion, residencia))
+        .andExpect(jsonPath("$.ppa").value(70))
+        .andExpect(jsonPath("$.procedencia").value("Ciudad ficticia"));
 
-    datos.remove("ppa");
-    datos.put("materias", List.of(Map.of("materia", "MAT-FICTICIA")));
+    residencia.put("materias", List.of(Map.of("materia", "MAT-FICTICIA")));
+    rechazarDato(sesion, residencia);
+    // El PPA se anota en cualquier trámite, porque la lista se puede ordenar por él.
+    Map<String, Object> caso = solicitud("CASO_ESPECIAL_ACADEMICO", "Estudiante ficticio");
+    caso.put("ppa", 70);
+    detalle(sesion, registrar(sesion, caso)).andExpect(jsonPath("$.ppa").value(70));
+    Map<String, Object> traspaso = solicitud("TRASPASO", "Estudiante ficticio");
+    traspaso.put("procedencia", "Ciudad ficticia");
+    rechazarDato(sesion, traspaso);
+  }
+
+  private void rechazarDato(MockHttpSession sesion, Map<String, Object> datos) throws Exception {
     enviar(sesion, "/api/solicitudes", datos)
         .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.codigo").value("DATOS_SOLO_CASO_ESPECIAL"));
+        .andExpect(jsonPath("$.codigo").value("DATO_NO_CORRESPONDE"));
   }
 
   // ---------- permisos ----------
@@ -189,26 +187,34 @@ class SolicitudesTests extends PruebaIntegracionApi {
   void la_matriz_asigna_los_permisos_de_solicitudes_segun_la_fila_de_tramites() {
     for (Perfil perfil : Perfil.values()) {
       assertThat(MatrizPermisos.permisosDe(perfil))
-          .contains(Permiso.CONSULTAR_SOLICITUDES, Permiso.REGISTRAR_SOLICITUDES);
+          .contains(
+              Permiso.CONSULTAR_SOLICITUDES,
+              Permiso.REGISTRAR_SOLICITUDES,
+              Permiso.CORREGIR_SOLICITUDES);
     }
     assertThat(MatrizPermisos.permisosDe(Perfil.DIRECTOR))
         .contains(
             Permiso.ADMINISTRAR_CATALOGO_REQUISITOS,
             Permiso.CONFIGURAR_LIMITE_MATERIAS,
-            Permiso.REGISTRAR_CUPOS_REFERENCIA,
-            Permiso.COMPARAR_CASOS_ESPECIALES);
+            Permiso.REGISTRAR_DETERMINACIONES,
+            Permiso.ANULAR_SOLICITUDES,
+            Permiso.ADMINISTRAR_TEMPORADAS,
+            Permiso.REVISAR_SOLICITUDES);
     assertThat(MatrizPermisos.permisosDe(Perfil.COORDINACION))
-        .contains(Permiso.COMPARAR_CASOS_ESPECIALES)
+        .contains(Permiso.REVISAR_SOLICITUDES, Permiso.ADMINISTRAR_TEMPORADAS)
         .doesNotContain(
+            Permiso.REGISTRAR_DETERMINACIONES,
+            Permiso.ANULAR_SOLICITUDES,
             Permiso.ADMINISTRAR_CATALOGO_REQUISITOS,
-            Permiso.CONFIGURAR_LIMITE_MATERIAS,
-            Permiso.REGISTRAR_CUPOS_REFERENCIA);
+            Permiso.CONFIGURAR_LIMITE_MATERIAS);
     assertThat(MatrizPermisos.permisosDe(Perfil.SECRETARIA))
         .doesNotContain(
-            Permiso.COMPARAR_CASOS_ESPECIALES,
+            Permiso.REVISAR_SOLICITUDES,
+            Permiso.REGISTRAR_DETERMINACIONES,
+            Permiso.ANULAR_SOLICITUDES,
+            Permiso.ADMINISTRAR_TEMPORADAS,
             Permiso.ADMINISTRAR_CATALOGO_REQUISITOS,
-            Permiso.CONFIGURAR_LIMITE_MATERIAS,
-            Permiso.REGISTRAR_CUPOS_REFERENCIA);
+            Permiso.CONFIGURAR_LIMITE_MATERIAS);
   }
 
   @Test
@@ -225,7 +231,7 @@ class SolicitudesTests extends PruebaIntegracionApi {
         .andExpect(status().isForbidden());
     // Sin pasar por la API, el servicio también exige autorización.
     assertThatThrownBy(
-            () -> servicio.buscar(new SolicitudRepositorio.Filtro(null, null, null, 0, 20)))
+            () -> servicio.buscar(new SolicitudRepositorio.Filtro(null, null, null, null, 0, 20)))
         .isInstanceOf(AuthenticationCredentialsNotFoundException.class);
   }
 
@@ -260,7 +266,7 @@ class SolicitudesTests extends PruebaIntegracionApi {
                         "fuente",
                         "Resolución ficticia A",
                         "vigenteDesde",
-                        hoy().minusDays(30).toString(),
+                        hoy().minusDays(3).toString(),
                         "requisitos",
                         List.of(
                             Map.of("descripcion", "Requisito base ficticio", "origen", "BASE"),
@@ -270,7 +276,7 @@ class SolicitudesTests extends PruebaIntegracionApi {
                 .andExpect(jsonPath("$.requisitos[1].origen").value("LOCAL")));
 
     Map<String, Object> datosA = solicitud(tipo, "Estudiante ficticio A");
-    datosA.put("fechaRecepcion", hoy().minusDays(10).toString());
+    datosA.put("fechaRecepcion", hoy().minusDays(2).toString());
     long a = registrar(director, datosA);
     detalle(director, a).andExpect(jsonPath("$.requisitos.id").value(v1.get("id").asLong()));
 
@@ -283,7 +289,7 @@ class SolicitudesTests extends PruebaIntegracionApi {
                         "fuente",
                         "Resolución ficticia B",
                         "vigenteDesde",
-                        hoy().minusDays(5).toString(),
+                        hoy().minusDays(1).toString(),
                         "requisitos",
                         List.of(
                             Map.of("descripcion", "Requisito nuevo ficticio", "origen", "BASE"))))
@@ -295,11 +301,11 @@ class SolicitudesTests extends PruebaIntegracionApi {
         .andExpect(jsonPath("$.requisitos.id").value(v1.get("id").asLong()))
         .andExpect(jsonPath("$.requisitos.requisitos.length()").value(2));
     Map<String, Object> datosB = solicitud(tipo, "Estudiante ficticio B");
-    datosB.put("fechaRecepcion", hoy().minusDays(1).toString());
+    datosB.put("fechaRecepcion", hoy().toString());
     detalle(director, registrar(director, datosB))
         .andExpect(jsonPath("$.requisitos.id").value(v2.get("id").asLong()));
     Map<String, Object> datosC = solicitud(tipo, "Estudiante ficticio C");
-    datosC.put("fechaRecepcion", hoy().minusDays(20).toString());
+    datosC.put("fechaRecepcion", hoy().minusDays(2).toString());
     detalle(director, registrar(director, datosC))
         .andExpect(jsonPath("$.requisitos.id").value(v1.get("id").asLong()));
 
@@ -356,10 +362,22 @@ class SolicitudesTests extends PruebaIntegracionApi {
 
     assertThatThrownBy(() -> jdbc.update("UPDATE solicitud SET periodo = 'otro' WHERE id = ?", id))
         .rootCause()
-        .hasMessageContaining("solo inserción");
+        .hasMessageContaining("corrección o anulación registrada");
     assertThatThrownBy(() -> jdbc.update("DELETE FROM solicitud WHERE id = ?", id))
         .rootCause()
-        .hasMessageContaining("solo inserción");
+        .hasMessageContaining("no se eliminan");
+    for (String tabla :
+        List.of(
+            "solicitud_determinacion",
+            "solicitud_requisito",
+            "solicitud_correccion",
+            "ventana_recepcion",
+            "temporada_tramite",
+            "cupo_tramite")) {
+      assertThatThrownBy(() -> jdbc.execute("TRUNCATE " + tabla))
+          .rootCause()
+          .hasMessageContaining("solo inserción");
+    }
     assertThatThrownBy(() ->
             jdbc.update(
                 "UPDATE solicitud_actuacion SET descripcion = 'x' WHERE solicitud_id = ?", id))
@@ -419,6 +437,8 @@ class SolicitudesTests extends PruebaIntegracionApi {
         .andExpect(jsonPath("$.indicadores.derivaciones").value(1))
         .andExpect(jsonPath("$.indicadores.derivacionesSinRespuesta").value(0))
         .andExpect(jsonPath("$.indicadores.respuestasExternas").value(1))
+        // Enviar a otra unidad o recibir su respuesta no cambia la situación.
+        .andExpect(jsonPath("$.situacion").value("RECIBIDA"))
         .andExpect(jsonPath("$.historial[2].tipo").value("RESPUESTA_EXTERNA"))
         .andExpect(jsonPath("$.historial[2].ambito").value("EXTERNO"))
         .andExpect(jsonPath("$.historial[2].unidadExterna").value("CPD (ficticio)"))

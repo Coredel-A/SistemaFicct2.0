@@ -112,21 +112,36 @@ public class SecurityConfiguration {
                     HttpMethod.GET,
                     "/api/tramites",
                     "/api/tramites/**",
+                    "/api/temporadas",
+                    "/api/temporadas/**",
                     "/api/solicitudes",
                     "/api/solicitudes/**",
-                    "/api/casos-especiales/limite-materias",
-                    "/api/casos-especiales/cupos")
+                    "/api/casos-especiales/limite-materias")
                 .hasAuthority(Permiso.CONSULTAR_SOLICITUDES.autoridad())
-                .requestMatchers(HttpMethod.GET, "/api/casos-especiales/comparacion")
-                .hasAuthority(Permiso.COMPARAR_CASOS_ESPECIALES.autoridad())
                 .requestMatchers(HttpMethod.POST, "/api/tramites/*/requisitos")
                 .hasAuthority(Permiso.ADMINISTRAR_CATALOGO_REQUISITOS.autoridad())
+                .requestMatchers(HttpMethod.POST, "/api/temporadas", "/api/temporadas/*/fechas")
+                .hasAuthority(Permiso.ADMINISTRAR_TEMPORADAS.autoridad())
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/temporadas/*/revision",
+                    "/api/solicitudes/*/revision",
+                    "/api/solicitudes/*/finalizacion")
+                .hasAuthority(Permiso.REVISAR_SOLICITUDES.autoridad())
+                .requestMatchers(HttpMethod.POST, "/api/solicitudes/*/determinaciones")
+                .hasAuthority(Permiso.REGISTRAR_DETERMINACIONES.autoridad())
+                .requestMatchers(HttpMethod.POST, "/api/solicitudes/*/correcciones")
+                .hasAuthority(Permiso.CORREGIR_SOLICITUDES.autoridad())
+                .requestMatchers(HttpMethod.POST, "/api/solicitudes/*/anulacion")
+                .hasAuthority(Permiso.ANULAR_SOLICITUDES.autoridad())
                 .requestMatchers(HttpMethod.POST, "/api/solicitudes", "/api/solicitudes/**")
                 .hasAuthority(Permiso.REGISTRAR_SOLICITUDES.autoridad())
                 .requestMatchers(HttpMethod.POST, "/api/casos-especiales/limite-materias")
                 .hasAuthority(Permiso.CONFIGURAR_LIMITE_MATERIAS.autoridad())
-                .requestMatchers(HttpMethod.POST, "/api/casos-especiales/cupos")
-                .hasAuthority(Permiso.REGISTRAR_CUPOS_REFERENCIA.autoridad())
+                // Incremento 4, MOD-08: borradores de malla, solo Director. Es lo único editable.
+                .requestMatchers(
+                    "/api/mallas/lectura", "/api/mallas/borradores", "/api/mallas/borradores/**")
+                .hasAuthority(Permiso.ADMINISTRAR_MALLA.autoridad())
                 // Incremento 4, MOD-08: malla curricular versionada. Sin PUT ni DELETE.
                 .requestMatchers(HttpMethod.GET, "/api/mallas", "/api/mallas/**")
                 .hasAuthority(Permiso.CONSULTAR_MALLA.autoridad())
@@ -210,7 +225,12 @@ public class SecurityConfiguration {
                 // Incremento 5, MOD-11: POA. Montos y PDF solo Director (lo aplica PoaService).
                 .requestMatchers(HttpMethod.GET, "/api/poa", "/api/poa/**")
                 .hasAuthority(Permiso.CONSULTAR_POA.autoridad())
-                .requestMatchers(HttpMethod.POST, "/api/poa", "/api/poa/actividades/*/avances")
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/poa",
+                    "/api/poa/lectura",
+                    "/api/poa/*/documentos",
+                    "/api/poa/actividades/*/avances")
                 .hasAuthority(Permiso.REGISTRAR_POA.autoridad())
                 // Incremento 5, MOD-12: memoria institucional. Visto bueno de pasantías solo
                 // Director (lo aplica MemoriaService). Sin PUT ni DELETE.
@@ -237,6 +257,17 @@ public class SecurityConfiguration {
                     "/api/eventos/*/participantes",
                     "/api/eventos/*/documentos")
                 .hasAuthority(Permiso.REGISTRAR_MEMORIA.autoridad())
+                // Incremento 6 (FEAT-DOC-001): OCR y búsqueda documental. El permiso sobre el
+                // registro de origen lo comprueban además los servicios.
+                .requestMatchers(HttpMethod.GET, "/api/ocr/**")
+                .hasAuthority(Permiso.PROCESAR_OCR.autoridad())
+                .requestMatchers(HttpMethod.POST, "/api/ocr/procesamientos")
+                .hasAuthority(Permiso.PROCESAR_OCR.autoridad())
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/ocr/procesamientos/*/correcciones",
+                    "/api/ocr/procesamientos/*/validacion")
+                .hasAuthority(Permiso.REVISAR_OCR.autoridad())
                 .anyRequest()
                 .denyAll())
         .csrf(csrf -> csrf.spa())

@@ -208,15 +208,16 @@ Fecha `dd/mm/aaaa`, hora de 24 horas `hh:mm`, y `—` para un dato ausente. Se u
 | Área | Patrón | Precisiones |
 |---|---|---|
 | Correspondencia (MOD-02, MOD-03) | P1, P2 | El historial es el contenido principal. Los indicadores se derivan; no hay una secuencia de estados aprobada |
-| Solicitudes y casos especiales (MOD-04, MOD-05) | P1, P2 | La respuesta externa se distingue de la decisión interna. Incremento 3 pausado: no se aplica hasta reanudarlo |
-| Malla (MOD-08) | P1, P4 | Sin interpretar las flechas ni las electivas |
+| Solicitudes y casos especiales (MOD-04, MOD-05) | P1, P2 | La respuesta externa se distingue de la decisión interna. Cada temporada es una bandeja; el orden por PPA informa y no marca quién entra |
+| Malla (MOD-08) | P1, P3, P4 | Sin interpretar las flechas ni las electivas |
 | Oferta (MOD-06) | P3 | Implementación de referencia |
-| Mesas y cursos (MOD-07) | P1, P3 | Sesiones en tabla, editadas de a una; vista previa imprimible en pestaña |
+| Mesas y cursos (MOD-07) | P1, P3 | Sesiones en lista, editadas de a una; la vista previa acompaña al registro |
 | Docentes y cobertura (MOD-09) | P1, P2 | Primero la situación y los grupos; la baja es una acción |
 | Postulantes (MOD-10) | P1, P2 | CV solo para Dirección; sin puntuar ni ordenar por mérito |
 | Cuentas (MOD-01) | P1 | Alta en panel; desactivación con confirmación |
 | Inicio | P5 | Solo datos que la API ya entrega; un indicador nuevo requiere su RF |
-| POA y memoria institucional (MOD-11, MOD-12) | P1, P2 | Por definir en su ficha |
+| POA (MOD-11) | P1, P2, P6 | El análisis entre gestiones es la entrada. Lo leído se comprueba junto al PDF. Montos solo para Dirección; sin pronósticos |
+| Memoria institucional (MOD-12) | P1, P2 | Pestañas por área; ver su ficha |
 | OCR, importación y búsqueda (MOD-13, MOD-14) | P6, P1 | Original con zoom y giro. Confianza tal como la entregue el motor: **los umbrales y colores no están aprobados** |
 | Alertas y analítica (MOD-15, MOD-16) | P7 | Consultivas. **No hay modelo, umbral ni semáforo aprobado** (DEC-T-006) |
 | RPA (MOD-17) | P1, P6 | Ejecuciones con estado y errores; nada se publica sin revisión (DEC-T-007) |
@@ -274,8 +275,9 @@ Las pantallas anteriores al 2026-12-11 no se diseñaron con estos estándares. A
 Pendiente en la base común:
 
 - **Resuelto el 2026-12-11:** direcciones propias, foco al título al cambiar de pantalla, aviso de cambios sin registrar (V7), tokens de letra y espaciado, `--borde-fuerte` con 3:1, y tablas, etiquetas y filtros comunes en los listados adaptados.
-- **Pantallas con rediseño parcial:** Mesas y cursos conserva la edición de sesiones dentro del formulario (P3 propone tabla y edición de a una en panel lateral); Malla conserva su vista con doble desplazamiento; Postulantes conserva su encabezado, tablas y botones «Ver»; Cartas de estudiantes y el estado del plan (`EstadoDelPlan`) mantienen su estructura. Tienen direcciones, migas donde se tocaron y aviso de cambios en los formularios de alta.
-- **Solicitudes (Incremento 3, pausado):** solo se monta en `/solicitudes/*`; su código no se modificó. Se corrigió de forma global el aspecto de `.pestana` como botón. Su paginación conocida queda pendiente hasta que se reanude.
+- **Pantallas con rediseño parcial:** Mesas y cursos conserva la edición de sesiones dentro del formulario (P3 propone tabla y edición de a una en panel lateral); Postulantes conserva su encabezado, tablas y botones «Ver»; Cartas de estudiantes y el estado del plan (`EstadoDelPlan`) mantienen su estructura. Tienen direcciones, migas donde se tocaron y aviso de cambios en los formularios de alta.
+- **Malla (resuelto el 2026-12-12):** rediseñada con pestañas, edición de a una materia en panel lateral y diagrama a todo el ancho. El diagrama conserva su propio desplazamiento, como excepción justificada en la ficha FEAT-ACAD-001: nueve semestres no entran en pantalla con letra legible.
+- **Solicitudes (resuelto el 2026-12-12):** rediseñada con las direcciones, tablas, filtros y paneles comunes.
 - **Duplicación:** las etiquetas `etiqueta--activa/inactiva/alerta…` y la estructura de tabla manual siguen en las pantallas no adaptadas.
 
 Una excepción se justifica en la ficha. Si se repite, se revisa este documento en lugar de acumular excepciones.

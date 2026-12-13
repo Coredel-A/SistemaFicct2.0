@@ -52,19 +52,29 @@ class PoaTests extends PruebaIntegracionApi {
                 "descripcion", "Actividad ficticia B",
                 "meta", "Meta ficticia B",
                 "presupuestoAsignado", "400.00")));
+    g.put(
+        "partidas",
+        List.of(Map.of("codigo", "99900", "descripcion", "Partida ficticia", "monto", "1000.00")));
     return g;
   }
 
   ResultActions multiparte(
       MockHttpSession sesion, String url, Map<String, ?> datos, boolean conDocumento)
       throws Exception {
+    String parte = url.equals("/api/poa") ? "firmado" : "documento";
+    return enviar(sesion, url, datos, conDocumento ? List.of(parte) : List.of());
+  }
+
+  ResultActions enviar(
+      MockHttpSession sesion, String url, Map<String, ?> datos, List<String> partes)
+      throws Exception {
     MockMultipartHttpServletRequestBuilder peticion = multipart(url);
     peticion.file(
         new MockMultipartFile(
             "datos", "", MediaType.APPLICATION_JSON_VALUE, cuerpo(datos).getBytes()));
-    if (conDocumento) {
+    for (String parte : partes) {
       peticion.file(
-          new MockMultipartFile("documento", "poa.pdf", "application/pdf", ArchivosDePrueba.pdf()));
+          new MockMultipartFile(parte, "poa.pdf", "application/pdf", ArchivosDePrueba.pdf()));
     }
     return mvc.perform(peticion.session(sesion).with(csrf()));
   }
@@ -121,7 +131,10 @@ class PoaTests extends PruebaIntegracionApi {
                 .andExpect(jsonPath("$.gestion.actividades").value(2))
                 .andExpect(jsonPath("$.gestion.pendientes").value(2))
                 .andExpect(jsonPath("$.conMontos").value(true))
-                .andExpect(jsonPath("$.documento.nombre").value("poa.pdf"))
+                .andExpect(jsonPath("$.documentos[0].tipo").value("FIRMADO"))
+                .andExpect(jsonPath("$.documentos[0].nombre").value("poa.pdf"))
+                .andExpect(jsonPath("$.gestion.conAvance").value(0))
+                .andExpect(jsonPath("$.partidas[0].codigo").value("99900"))
                 .andExpect(jsonPath("$.actividades[0].orden").value(1))
                 .andExpect(jsonPath("$.actividades[0].avance").doesNotExist()));
     long gestionId = creada.path("gestion").path("id").asLong();
@@ -167,7 +180,7 @@ class PoaTests extends PruebaIntegracionApi {
     assertThat(auditoriaDeEntidad("POA_GESTION_REGISTRADA", "poa_gestion", gestionId)).hasSize(1);
     assertThat(auditoriaDeEntidad("POA_AVANCE_REGISTRADO", "poa_actividad", actividadA)).hasSize(2);
 
-    long documentoId = creada.path("documento").path("id").asLong();
+    long documentoId = creada.path("documentos").path(0).path("id").asLong();
     mvc.perform(get("/api/poa/" + gestionId + "/documentos/" + documentoId).session(director))
         .andExpect(status().isOk());
   }
@@ -181,7 +194,7 @@ class PoaTests extends PruebaIntegracionApi {
                 .andExpect(status().isCreated()));
     long gestionId = creada.path("gestion").path("id").asLong();
     long actividad = creada.path("actividades").path(0).path("id").asLong();
-    long documentoId = creada.path("documento").path("id").asLong();
+    long documentoId = creada.path("documentos").path(0).path("id").asLong();
     avance(director, actividad, "2026-06-30", "40", "100.00", "EN_CURSO", true)
         .andExpect(status().isCreated());
 
@@ -190,7 +203,8 @@ class PoaTests extends PruebaIntegracionApi {
       mvc.perform(get("/api/poa/" + gestionId).session(sesion))
           .andExpect(status().isOk())
           .andExpect(jsonPath("$.conMontos").value(false))
-          .andExpect(jsonPath("$.documento").doesNotExist())
+          .andExpect(jsonPath("$.documentos").isEmpty())
+          .andExpect(jsonPath("$.partidas").isEmpty())
           .andExpect(jsonPath("$.gestion.presupuestoTotal").doesNotExist())
           .andExpect(jsonPath("$.gestion.montoEjecutado").doesNotExist())
           .andExpect(jsonPath("$.actividades[0].presupuestoAsignado").doesNotExist())
@@ -213,6 +227,81 @@ class PoaTests extends PruebaIntegracionApi {
   }
 
   @Test
+  void guarda_el_poa_digital_y_agrega_despues_el_firmado() throws Exception {
+    MockHttpSession director = sesionDe(Perfil.DIRECTOR);
+    JsonNode ambos =
+        leer(
+            enviar(director, "/api/poa", gestion(anioLibre()), List.of("firmado", "digital"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.documentos.length()").value(2))
+                .andExpect(jsonPath("$.gestion.firmado").value(true))
+                .andExpect(jsonPath("$.gestion.digital").value(true)));
+    assertThat(ambos.path("documentos").findValuesAsString("tipo"))
+        .containsExactlyInAnyOrder("FIRMADO", "DIGITAL");
+
+    long id =
+        leer(enviar(director, "/api/poa", gestion(anioLibre()), List.of("digital"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.gestion.firmado").value(false)))
+            .path("gestion")
+            .path("id")
+            .asLong();
+    String url = "/api/poa/" + id + "/documentos?tipo=FIRMADO";
+    enviar(director, url, Map.of(), List.of()).andExpect(status().isBadRequest());
+    JsonNode completo =
+        leer(
+            enviar(director, url, Map.of(), List.of("documento"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.documentos[0].tipo").value("FIRMADO"))
+                .andExpect(jsonPath("$.documentos.length()").value(2)));
+    assertThat(auditoriaDeEntidad("POA_DOCUMENTO_AGREGADO", "poa_gestion", id)).hasSize(1);
+    for (JsonNode d : completo.path("documentos")) {
+      mvc.perform(get("/api/poa/" + id + "/documentos/" + d.path("id").asLong()).session(director))
+          .andExpect(status().isOk());
+    }
+    enviar(sesionDe(Perfil.COORDINACION), url, Map.of(), List.of("documento"))
+        .andExpect(status().isForbidden());
+    enviar(director, "/api/poa/999999999/documentos?tipo=DIGITAL", Map.of(), List.of("documento"))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void el_reporte_reune_las_gestiones_y_oculta_los_montos_a_los_demas_perfiles() throws Exception {
+    MockHttpSession director = sesionDe(Perfil.DIRECTOR);
+    String nombre = "Actividad repetida " + System.nanoTime();
+    int primera = anioLibre();
+    for (String variante : List.of(nombre, nombre.toUpperCase() + ".")) {
+      Map<String, Object> g = gestion(anioLibre());
+      g.put("actividades", List.of(Map.of("descripcion", variante, "presupuestoAsignado", "1000")));
+      multiparte(director, "/api/poa", g, true).andExpect(status().isCreated());
+    }
+    JsonNode reporte =
+        leer(mvc.perform(get("/api/poa/reporte").session(director)).andExpect(status().isOk()));
+    JsonNode repetida = null;
+    for (JsonNode a : reporte.path("actividades")) {
+      if (a.path("descripcion").asString().equals(nombre)) {
+        repetida = a;
+      }
+    }
+    assertThat(repetida).isNotNull();
+    assertThat(repetida.path("gestiones")).hasSize(2);
+    assertThat(repetida.path("gestiones").path(0).path("anio").asInt()).isEqualTo(primera);
+    assertThat(repetida.path("gestiones").path(0).path("meta").isNull()).isTrue();
+    assertThat(repetida.path("gestiones").path(0).path("estado").isNull()).isTrue();
+    assertThat(reporte.path("partidas").path(0).path("gestiones").size()).isGreaterThanOrEqualTo(2);
+
+    JsonNode sinMontos =
+        leer(
+            mvc.perform(get("/api/poa/reporte").session(sesionDe(Perfil.SECRETARIA)))
+                .andExpect(status().isOk()));
+    assertThat(sinMontos.path("conMontos").asBoolean()).isFalse();
+    assertThat(sinMontos.path("partidas")).isEmpty();
+    for (String campo : List.of("presupuesto", "ejecutado", "presupuestoTotal", "montoEjecutado")) {
+      assertThat(sinMontos.findValues(campo)).allMatch(JsonNode::isNull);
+    }
+  }
+
+  @Test
   void el_poa_es_de_solo_insercion() throws Exception {
     MockHttpSession director = sesionDe(Perfil.DIRECTOR);
     long gestionId =
@@ -224,7 +313,9 @@ class PoaTests extends PruebaIntegracionApi {
     for (String sql :
         List.of(
             "UPDATE poa_gestion SET presupuesto_total = 0 WHERE id = ?",
-            "DELETE FROM poa_actividad WHERE gestion_id = ?")) {
+            "DELETE FROM poa_actividad WHERE gestion_id = ?",
+            "DELETE FROM poa_documento WHERE gestion_id = ?",
+            "UPDATE poa_partida SET monto = 0 WHERE gestion_id = ?")) {
       assertThatThrownBy(() -> jdbc.update(sql, gestionId))
           .rootCause()
           .hasMessageContaining("solo inserción");

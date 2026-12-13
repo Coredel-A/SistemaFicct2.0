@@ -253,6 +253,28 @@ Sin esa confirmación, solo cabe una estructura técnica reversible (DEC-F-024).
 - **Mesa examinadora:** estados del flujo, cronograma oficial (DEC-F-020), consulta de disponibilidad docente, propuesta y respuesta de CPD, materias compartidas o de otras carreras.
 - **Decisiones:** plantilla/firma/canal de publicación, significado institucional de "Solo repitentes", función de los docentes registrados, permisos definitivos y mecanismo oficial de corrección.
 
+### Interfaz del registro de mesas y cursos (2026-12-13)
+
+Rediseño aprobado por el usuario (RF-19, CU-19). Un solo formulario sirve a los tres procesos y a sus versiones nuevas. No cambian la API, las reglas ni el documento.
+
+- **Usuario y tarea principal:** Director y Coordinación arman la lista de sesiones y comprueban cómo quedará el documento.
+- **Volumen esperado:** por confirmar; el límite técnico es de 300 sesiones.
+- **Patrón:** P1 para los listados y P3 para el registro, con edición de a una sesión.
+- **Estructura:**
+  - Encabezado con «Borrador sin registrar» e información general (periodo, malla, documento o motivo).
+  - Lista de sesiones: cada fila resume materia, fecha, horario, docentes y estado, y se abre para editarla. Solo hay una abierta a la vez.
+  - Vista previa al lado desde 1100 px, a escala y con la sesión abierta resaltada. Puede ampliarse u ocultarse; en pantallas menores queda debajo y empieza oculta.
+  - Barra fija con el resumen de estados, «Registrar» y «Cancelar».
+- **Acción principal:** «Registrar». Secundarias: agregar, quitar y ordenar sesiones. Quitar pide confirmación si la sesión tiene datos.
+- **Estados propios:** son ayudas visuales; no se guardan ni se envían.
+  - Pendiente: falta un dato obligatorio.
+  - Error: hay un dato no válido, o falta uno al intentar registrar. Se señala junto al campo y se abre la primera sesión afectada.
+  - Advertencia: no impide registrar. Faltan docentes o aula (salvo en el curso de verano), o un docente o un aula se repiten en el mismo horario.
+  - Completa.
+- **Choques de horario:** se comparan solo las sesiones del registro en edición, no otras mesas ni la oferta. Sin hora de fin se compara la hora de inicio. El aula se compara por su texto.
+- **Componentes comunes:** EncabezadoPagina, Campo (ahora con error), Datos, Etiqueta, BuscadorDocentes, Confirmacion y Notificacion.
+- **Excepciones:** ninguna.
+
 ### Planes, materias compartidas, cartas y cobertura docente (2026-12-11)
 
 **Estado:** estructura provisional indicada por el usuario el 2026-12-11, validada en local, sin commit. El Incremento 4 **no está completo** ni es apto para producción. Migración V11. Donde difiera de lo descrito arriba para la etapa D, prevalece esta sección.
@@ -317,6 +339,42 @@ Sin esa confirmación, solo cabe una estructura técnica reversible (DEC-F-024).
 - **Estado:** Incremento 4 listo para desarrollo. Queda fuera de alcance, y no lo bloquea:
   - la oferta virtual de Sistemas (DEC-F-010), que sigue sin activarse;
   - el directorio central de estudiantes, que depende del Incremento 3.
+
+### Borradores, lectura de archivos y rediseño de la malla (2026-12-12)
+
+**Fuente:** instrucción y propuesta aprobadas por el usuario el 2026-12-12. Migración V21, no destructiva. RF-20, CU-18, CU-24; DEC-F-023. Reemplaza el formulario único de registro descrito en la Etapa A.
+
+- **Borrador:** el Director arma el plan por partes y lo guarda aunque esté incompleto (materias sin sigla, sin semestre o sin duración del plan). Es lo único editable de la malla. Un borrador registrado o descartado ya no cambia ni se borra.
+- **Formas de empezar:** en blanco, a partir de una versión registrada (conserva las notas de sus prerrequisitos) o leyendo un archivo XLSX, CSV, PDF, JPG, PNG o TIFF.
+- **Lectura de archivos:**
+  - No hay un formato oficial. En una hoja se reconocen los títulos de columna Semestre, Sigla, Materia y Prerrequisitos (y, si existen, Electiva, Área y Mención), o un cuadro con un semestre por columna.
+  - En un PDF o una imagen se usa el servicio OCR local y la posición del texto: por siglas si el dibujo las tiene, o por recuadros de color en columnas. Las flechas no se leen.
+  - Lo leído queda «por comprobar» materia por materia y no se puede registrar hasta que el Director lo confirme. El archivo no se guarda ni se modifica. La bitácora registra el formato y la cantidad de materias, no el contenido.
+- **Área y mención:** textos opcionales de cada materia, como los nombra la fuente. El sistema no los interpreta ni aplica reglas por mención.
+- **Aprobación:** ocurre fuera del sistema. El borrador se exporta a PDF con la marca «Borrador» para revisarlo; el documento aprobado se adjunta al registrar la versión.
+- **Endpoints (solo Director):** `POST /api/mallas/lectura`; `GET` y `POST /api/mallas/borradores`; `GET` y `PUT /api/mallas/borradores/{id}`; `POST /api/mallas/borradores/{id}/descarte` y `/registro`. `PUT` exige la versión que se estaba viendo; si otra ventana guardó antes, responde 409 `BORRADOR_CAMBIADO`. El contrato anterior solo gana `area` y `mencion` opcionales en cada materia.
+
+#### Interfaz
+
+Quién la usa: el Director arma y corrige; Coordinación y Secretaría consultan. Son unas 50 materias en 9 semestres, con más de 60 conexiones. Lo primero que se necesita ver es el diagrama completo.
+
+- **Lista (`/malla`, patrón P1):** los borradores abiertos del Director van antes de las versiones, con quién y cuándo los cambió.
+- **Nueva malla (`/malla/nueva`):** tres formas de empezar en una página; al elegir, se crea el borrador y se abre el editor. Reemplaza el formulario con todos los semestres abiertos a la vez.
+- **Editor (`/malla/borradores/:id`, patrón P3) y detalle de versión (`/malla/:id`):** comparten las mismas vistas.
+  - Encabezado compacto: carrera, plan, duración en años, cantidad de semestres y número de materias. Años y semestres se declaran por separado; no se calcula uno a partir del otro.
+  - **Diagrama** (vista inicial, a todo el ancho): zoom, ajustar, tamaño real, centrar, pantalla completa, arrastre, minimapa, leyenda plegable, buscar y resaltar por semestre, área o mención. El panel de la materia aparece solo al elegir una.
+  - **Materias:** un semestre a la vez, con una tabla compacta y las acciones de cada fila.
+  - **Prerrequisitos:** la misma información de las flechas, en texto.
+  - En el detalle de versión se agregan **Equivalencias** y **Datos y vigencia**.
+- **Alta y edición de una materia:** en panel lateral, una a la vez. Cada cambio se guarda al confirmarlo; el encabezado indica «Guardado» y la hora.
+- **Materias leídas:** etiqueta «Por comprobar» en las dos vistas, con «Dar por comprobada» por materia y por semestre.
+- **Registro:** panel lateral que enumera lo que falta y pide el documento aprobado.
+- **Exportar a PDF:** hoja horizontal con el diagrama y la lista de materias; se usa «Guardar como PDF» del navegador.
+- **Pantallas angostas:** las tablas pasan a tarjetas, el panel de la materia se abre sobre la parte baja del diagrama y el minimapa se oculta.
+- **Excepción de desplazamiento:** el diagrama se desplaza dentro de su ventana porque nueve semestres no entran con letra legible. «Ajustar», el minimapa y la pantalla completa lo compensan.
+- **Color:** la franja de color indica el área y siempre va acompañada de su nombre en la leyenda, la tabla y el panel. El borde discontinuo sigue indicando electiva.
+
+**Límites:** la lectura de una imagen pequeña produce nombres con errores; por eso se exige comprobarlos. No se comprobó con un Excel real de la Dirección, porque no hay uno disponible.
 
 ## Dependencias futuras
 

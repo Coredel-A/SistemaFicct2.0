@@ -38,7 +38,10 @@ public final class MallaDtos {
       @NotBlank @Size(max = 200) String nombre,
       @Positive @Max(20) Integer semestre,
       boolean electiva,
-      @Size(max = 100) String grupoElectivo) {}
+      @Size(max = 100) String grupoElectivo,
+      /** Área y mención como las nombra la fuente; opcionales y sin interpretar. */
+      @Size(max = 100) String area,
+      @Size(max = 100) String mencion) {}
 
   /** Relación de prerrequisito por sigla: de la materia requerida a la que la requiere. */
   public record NuevaRelacion(
@@ -106,7 +109,9 @@ public final class MallaDtos {
       String nombre,
       Integer semestre,
       boolean electiva,
-      String grupoElectivo) {}
+      String grupoElectivo,
+      String area,
+      String mencion) {}
 
   public record Relacion(long id, TipoRelacion tipo, String origen, String destino, String nota) {}
 

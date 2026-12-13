@@ -107,6 +107,32 @@ abstract class PruebaIntegracionApi {
     return datos;
   }
 
+  /** Abre una temporada amplia del trámite y periodo, si no existe, para poder registrar. */
+  void abrirTemporada(String tipoTramite, String periodo) {
+    if (jdbc.queryForObject("SELECT count(*) FROM usuarios", Long.class) == 0) {
+      crearUsuario(nombreUnico("temporadas"), Perfil.COORDINACION);
+    }
+    int nueva =
+        jdbc.update(
+            """
+            INSERT INTO temporada_tramite (tipo_tramite, periodo, creado_en, creado_por_id)
+            SELECT ?, ?, now(), min(id) FROM usuarios
+            ON CONFLICT (tipo_tramite, periodo) DO NOTHING
+            """,
+            tipoTramite,
+            periodo);
+    if (nueva == 1) {
+      jdbc.update(
+          """
+          INSERT INTO ventana_recepcion (periodo, tipo_tramite, clase, desde, hasta,
+            registrado_en, registrado_por_id)
+          SELECT ?, ?, 'APERTURA', '2000-01-01', '2100-12-31', now(), min(id) FROM usuarios
+          """,
+          periodo,
+          tipoTramite);
+    }
+  }
+
   String cuerpo(Map<String, ?> valores) {
     return json.writeValueAsString(valores);
   }

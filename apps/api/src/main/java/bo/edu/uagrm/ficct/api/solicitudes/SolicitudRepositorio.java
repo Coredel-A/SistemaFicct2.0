@@ -2,7 +2,8 @@ package bo.edu.uagrm.ficct.api.solicitudes;
 
 import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.Actuacion;
 import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.Adjunto;
-import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.CupoReferencia;
+import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.Anulacion;
+import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.Cambio;
 import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.Indicadores;
 import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.MateriaSolicitada;
 import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.OrigenRequisito;
@@ -10,6 +11,7 @@ import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.Pagina;
 import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.Persona;
 import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.Requisito;
 import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.Resumen;
+import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.SituacionSolicitud;
 import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.TipoTramite;
 import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.ValorLimite;
 import bo.edu.uagrm.ficct.api.solicitudes.SolicitudDtos.VersionRequisitos;
@@ -20,6 +22,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -27,9 +30,9 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 /**
- * Acceso a datos de solicitudes, catálogo de requisitos, límite de materias y cupos de referencia
- * con SQL explícito. Todas las tablas son de solo inserción (la base de datos rechaza UPDATE,
- * DELETE y TRUNCATE).
+ * Acceso a datos de solicitudes, catálogo de requisitos y límite de materias con SQL explícito. La
+ * base de datos rechaza UPDATE, DELETE y TRUNCATE, salvo los de una solicitud con una corrección o
+ * anulación registrada (ver {@link ResolucionRepositorio}).
  */
 @Repository
 public class SolicitudRepositorio {
@@ -37,7 +40,13 @@ public class SolicitudRepositorio {
   static final String LIMITE_MATERIAS = "CASOS_ESPECIALES_LIMITE_MATERIAS";
 
   /** Filtros de la búsqueda básica. Todos opcionales. */
-  public record Filtro(String tipoTramite, String periodo, String texto, int pagina, int tamano) {}
+  public record Filtro(
+      String tipoTramite,
+      String periodo,
+      String texto,
+      SituacionSolicitud situacion,
+      int pagina,
+      int tamano) {}
 
   record NuevaSolicitud(
       String tipoTramite,
@@ -48,6 +57,7 @@ public class SolicitudRepositorio {
       String descripcion,
       Long requisitosVersionId,
       BigDecimal ppa,
+      String procedencia,
       Long limiteMateriasId) {}
 
   record NuevaActuacion(
@@ -72,7 +82,10 @@ public class SolicitudRepositorio {
       String descripcion,
       Long requisitosVersionId,
       BigDecimal ppa,
+      String procedencia,
       Long limiteMateriasId,
+      int version,
+      Anulacion anulacion,
       Instant creadoEn,
       Persona creadoPor) {}
 
@@ -88,6 +101,31 @@ public class SolicitudRepositorio {
                           WHERE r.derivacion_id = d.id)) AS derivaciones_sin_respuesta,
       (SELECT count(*) FROM solicitud_actuacion r
         WHERE r.solicitud_id = s.id AND r.tipo = 'RESPUESTA_EXTERNA') AS respuestas_externas
+      """;
+
+  /** Situación deducida del último hecho que la determina (solicitud {@code s}). */
+  static final String SITUACION =
+      """
+      (SELECT CASE a.tipo
+          WHEN 'EN_REVISION' THEN 'EN_REVISION'
+          WHEN 'FINALIZACION' THEN 'FINALIZADA'
+          WHEN 'ANULACION' THEN 'ANULADA'
+          WHEN 'DETERMINACION' THEN (SELECT d.resultado FROM solicitud_determinacion d
+                                     WHERE d.actuacion_id = a.id)
+          ELSE 'RECIBIDA' END
+        FROM solicitud_actuacion a
+        WHERE a.solicitud_id = s.id AND a.tipo IN ('REGISTRO', 'EN_REVISION',
+          'DETERMINACION', 'FINALIZACION', 'ANULACION')
+        ORDER BY a.id DESC LIMIT 1)
+      """;
+
+  /** Requisitos cuya última situación registrada es FALTA (solicitud {@code s}). */
+  static final String FALTANTES =
+      """
+      (SELECT count(*) FROM (
+          SELECT DISTINCT ON (v.requisito_id) v.situacion FROM solicitud_requisito v
+          WHERE v.solicitud_id = s.id ORDER BY v.requisito_id, v.id DESC) u
+        WHERE u.situacion = 'FALTA')
       """;
 
   private final NamedParameterJdbcTemplate jdbc;
@@ -186,6 +224,7 @@ public class SolicitudRepositorio {
             p,
             (rs, n) ->
                 new Requisito(
+                    rs.getLong("id"),
                     rs.getInt("orden"),
                     rs.getString("descripcion"),
                     OrigenRequisito.valueOf(rs.getString("origen"))));
@@ -193,7 +232,7 @@ public class SolicitudRepositorio {
         .query(
             """
             SELECT v.*, u.nombre_completo FROM requisitos_version v
-            JOIN usuarios u ON u.id = v.registrado_por_id
+            LEFT JOIN usuarios u ON u.id = v.registrado_por_id
             WHERE v.id = :id
             """,
             p,
@@ -206,7 +245,7 @@ public class SolicitudRepositorio {
                     rs.getObject("vigente_desde", LocalDate.class),
                     rs.getString("observacion"),
                     instante(rs, "registrado_en"),
-                    new Persona(rs.getLong("registrado_por_id"), rs.getString("nombre_completo")),
+                    personaOpcional(rs),
                     requisitos))
         .stream()
         .findFirst();
@@ -234,10 +273,10 @@ public class SolicitudRepositorio {
     return jdbc.queryForObject(
         """
         INSERT INTO solicitud (tipo_tramite, estudiante_nombre, estudiante_registro, periodo,
-          fecha_recepcion, descripcion, requisitos_version_id, ppa, limite_materias_id,
-          creado_en, creado_por_id)
+          fecha_recepcion, descripcion, requisitos_version_id, ppa, procedencia,
+          limite_materias_id, creado_en, creado_por_id)
         VALUES (:tipo, :nombre, :registro, :periodo, :fechaRecepcion, :descripcion, :version,
-          :ppa, :limite, :creadoEn, :creadoPor)
+          :ppa, :procedencia, :limite, :creadoEn, :creadoPor)
         RETURNING id
         """,
         new MapSqlParameterSource()
@@ -249,6 +288,7 @@ public class SolicitudRepositorio {
             .addValue("descripcion", s.descripcion())
             .addValue("version", s.requisitosVersionId())
             .addValue("ppa", s.ppa())
+            .addValue("procedencia", s.procedencia())
             .addValue("limite", s.limiteMateriasId())
             .addValue("creadoEn", Timestamp.from(creadoEn))
             .addValue("creadoPor", creadoPorId),
@@ -293,21 +333,17 @@ public class SolicitudRepositorio {
         Long.class);
   }
 
-  /** Bloquea la solicitud para serializar los cambios de su historial y adjuntos. */
-  boolean bloquear(long id) {
-    return !jdbc.queryForList(
-            "SELECT id FROM solicitud WHERE id = :id FOR UPDATE",
+  /**
+   * Bloquea la solicitud para serializar sus cambios. Indica si está anulada; vacío si no existe.
+   */
+  Optional<Boolean> bloquear(long id) {
+    return jdbc
+        .queryForList(
+            "SELECT anulada_en IS NOT NULL FROM solicitud WHERE id = :id FOR UPDATE",
             new MapSqlParameterSource("id", id),
-            Long.class)
-        .isEmpty();
-  }
-
-  boolean existe(long id) {
-    return Boolean.TRUE.equals(
-        jdbc.queryForObject(
-            "SELECT EXISTS (SELECT 1 FROM solicitud WHERE id = :id)",
-            new MapSqlParameterSource("id", id),
-            Boolean.class));
+            Boolean.class)
+        .stream()
+        .findFirst();
   }
 
   /** Tipo de actuación de una entrada del historial de la solicitud, si le pertenece. */
@@ -350,23 +386,20 @@ public class SolicitudRepositorio {
     return jdbc
         .query(
             """
-            SELECT s.*, t.nombre AS tipo_nombre, t.caso_especial, t.habilitado, t.nota,
-                   u.nombre_completo
+            SELECT s.*, u.nombre_completo, an.nombre_completo AS anulada_por,
+                   t.codigo, t.nombre, t.caso_especial, t.habilitado, t.nota, t.pide_procedencia,
+                   t.unidad_sugerida
             FROM solicitud s
             JOIN tipo_tramite t ON t.codigo = s.tipo_tramite
             JOIN usuarios u ON u.id = s.creado_por_id
+            LEFT JOIN usuarios an ON an.id = s.anulada_por_id
             WHERE s.id = :id
             """,
             new MapSqlParameterSource("id", id),
             (rs, n) ->
                 new Fila(
                     rs.getLong("id"),
-                    new TipoTramite(
-                        rs.getString("tipo_tramite"),
-                        rs.getString("tipo_nombre"),
-                        rs.getBoolean("caso_especial"),
-                        rs.getBoolean("habilitado"),
-                        rs.getString("nota")),
+                    TIPO_TRAMITE.mapRow(rs, n),
                     rs.getString("estudiante_nombre"),
                     rs.getString("estudiante_registro"),
                     rs.getString("periodo"),
@@ -374,7 +407,15 @@ public class SolicitudRepositorio {
                     rs.getString("descripcion"),
                     rs.getObject("requisitos_version_id", Long.class),
                     rs.getBigDecimal("ppa"),
+                    rs.getString("procedencia"),
                     rs.getObject("limite_materias_id", Long.class),
+                    rs.getInt("version"),
+                    rs.getTimestamp("anulada_en") == null
+                        ? null
+                        : new Anulacion(
+                            instante(rs, "anulada_en"),
+                            new Persona(rs.getLong("anulada_por_id"), rs.getString("anulada_por")),
+                            rs.getString("motivo_anulacion")),
                     instante(rs, "creado_en"),
                     new Persona(rs.getLong("creado_por_id"), rs.getString("nombre_completo"))))
         .stream()
@@ -388,7 +429,8 @@ public class SolicitudRepositorio {
         (rs, n) -> new MateriaSolicitada(rs.getString("materia"), rs.getString("grupo")));
   }
 
-  List<Actuacion> historial(long solicitudId) {
+  /** Historial en orden; {@code cambios} trae los de cada actuación. */
+  List<Actuacion> historial(long solicitudId, Map<Long, List<Cambio>> cambios) {
     return jdbc.query(
         """
         SELECT a.*, u.nombre_completo FROM solicitud_actuacion a
@@ -411,7 +453,8 @@ public class SolicitudRepositorio {
               rs.getObject("adjunto_id", Long.class),
               rs.getObject("correspondencia_id", Long.class),
               instante(rs, "registrado_en"),
-              new Persona(rs.getLong("registrado_por_id"), rs.getString("nombre_completo")));
+              new Persona(rs.getLong("registrado_por_id"), rs.getString("nombre_completo")),
+              cambios.getOrDefault(rs.getLong("id"), List.of()));
         });
   }
 
@@ -433,6 +476,10 @@ public class SolicitudRepositorio {
       donde.append(" AND s.periodo = :periodo");
       p.addValue("periodo", f.periodo());
     }
+    if (f.situacion() != null) {
+      donde.append(" AND ").append(SITUACION).append(" = :situacion");
+      p.addValue("situacion", f.situacion().name());
+    }
     if (f.texto() != null) {
       donde.append(
           " AND (s.estudiante_nombre ILIKE :texto ESCAPE '\\'"
@@ -448,6 +495,10 @@ public class SolicitudRepositorio {
                 + " s.estudiante_registro, s.periodo, s.fecha_recepcion, s.creado_en,"
                 + " (SELECT count(*) FROM solicitud_adjunto a WHERE a.solicitud_id = s.id)"
                 + " AS adjuntos, "
+                + SITUACION
+                + " AS situacion, "
+                + FALTANTES
+                + " AS faltantes, "
                 + INDICADORES
                 + " FROM solicitud s JOIN tipo_tramite t ON t.codigo = s.tipo_tramite"
                 + donde
@@ -464,16 +515,21 @@ public class SolicitudRepositorio {
                     rs.getObject("fecha_recepcion", LocalDate.class),
                     instante(rs, "creado_en"),
                     rs.getInt("adjuntos"),
+                    SituacionSolicitud.valueOf(rs.getString("situacion")),
+                    rs.getInt("faltantes"),
                     indicadores(rs)));
     return new Pagina<>(elementos, f.pagina(), f.tamano(), total);
   }
 
-  /** Ids de todas las solicitudes de un tipo y periodo (sin filtrar por ningún dato). */
-  List<Long> idsPorTipoYPeriodo(String tipoTramite, String periodo) {
+  /** Periodos ya registrados en el módulo. */
+  List<String> periodos() {
     return jdbc.queryForList(
-        "SELECT id FROM solicitud WHERE tipo_tramite = :tipo AND periodo = :periodo ORDER BY id",
-        new MapSqlParameterSource().addValue("tipo", tipoTramite).addValue("periodo", periodo),
-        Long.class);
+        """
+        SELECT periodo FROM solicitud UNION SELECT periodo FROM temporada_tramite
+        ORDER BY periodo DESC
+        """,
+        new MapSqlParameterSource(),
+        String.class);
   }
 
   // ---------- adjuntos ----------
@@ -613,69 +669,18 @@ public class SolicitudRepositorio {
         Long.class);
   }
 
-  // ---------- cupos de referencia ----------
-
-  long insertarCupo(
-      String periodo,
-      String materia,
-      String grupo,
-      int cupos,
-      String origen,
-      String observacion,
-      Instant registradoEn,
-      long registradoPorId) {
-    return jdbc.queryForObject(
-        """
-        INSERT INTO cupo_referencia (periodo, materia, grupo, cupos_disponibles, origen,
-          observacion, registrado_en, registrado_por_id)
-        VALUES (:periodo, :materia, :grupo, :cupos, :origen, :observacion, :registradoEn,
-          :registradoPor)
-        RETURNING id
-        """,
-        new MapSqlParameterSource()
-            .addValue("periodo", periodo)
-            .addValue("materia", materia)
-            .addValue("grupo", grupo)
-            .addValue("cupos", cupos)
-            .addValue("origen", origen)
-            .addValue("observacion", observacion)
-            .addValue("registradoEn", Timestamp.from(registradoEn))
-            .addValue("registradoPor", registradoPorId),
-        Long.class);
-  }
-
-  /** Historial completo de cupos del periodo, del más reciente al más antiguo. */
-  List<CupoReferencia> cupos(String periodo) {
-    return jdbc.query(
-        """
-        SELECT c.*, u.nombre_completo FROM cupo_referencia c
-        JOIN usuarios u ON u.id = c.registrado_por_id
-        WHERE c.periodo = :periodo ORDER BY c.id DESC
-        """,
-        new MapSqlParameterSource("periodo", periodo),
-        (rs, n) ->
-            new CupoReferencia(
-                rs.getLong("id"),
-                rs.getString("periodo"),
-                rs.getString("materia"),
-                rs.getString("grupo"),
-                rs.getInt("cupos_disponibles"),
-                rs.getString("origen"),
-                rs.getString("observacion"),
-                instante(rs, "registrado_en"),
-                new Persona(rs.getLong("registrado_por_id"), rs.getString("nombre_completo"))));
-  }
-
   // ---------- mapeo ----------
 
-  private static final RowMapper<TipoTramite> TIPO_TRAMITE =
+  static final RowMapper<TipoTramite> TIPO_TRAMITE =
       (rs, n) ->
           new TipoTramite(
               rs.getString("codigo"),
               rs.getString("nombre"),
               rs.getBoolean("caso_especial"),
               rs.getBoolean("habilitado"),
-              rs.getString("nota"));
+              rs.getString("nota"),
+              rs.getBoolean("pide_procedencia"),
+              rs.getString("unidad_sugerida"));
 
   private static final RowMapper<Adjunto> ADJUNTO =
       (rs, n) ->
@@ -690,17 +695,21 @@ public class SolicitudRepositorio {
               new Persona(rs.getLong("cargado_por_id"), rs.getString("nombre_completo")));
 
   private static final RowMapper<ValorLimite> VALOR_LIMITE =
-      (rs, n) -> {
-        Long actor = rs.getObject("registrado_por_id", Long.class);
-        return new ValorLimite(
-            rs.getLong("id"),
-            rs.getInt("valor"),
-            rs.getObject("vigente_desde", LocalDate.class),
-            rs.getString("motivo"),
-            rs.getString("fuente"),
-            instante(rs, "registrado_en"),
-            actor == null ? null : new Persona(actor, rs.getString("nombre_completo")));
-      };
+      (rs, n) ->
+          new ValorLimite(
+              rs.getLong("id"),
+              rs.getInt("valor"),
+              rs.getObject("vigente_desde", LocalDate.class),
+              rs.getString("motivo"),
+              rs.getString("fuente"),
+              instante(rs, "registrado_en"),
+              personaOpcional(rs));
+
+  /** Quien registró la fila; nulo si la cargó una migración. */
+  private static Persona personaOpcional(ResultSet rs) throws SQLException {
+    Long actor = rs.getObject("registrado_por_id", Long.class);
+    return actor == null ? null : new Persona(actor, rs.getString("nombre_completo"));
+  }
 
   private static Indicadores indicadores(ResultSet rs) throws SQLException {
     return new Indicadores(
@@ -709,12 +718,12 @@ public class SolicitudRepositorio {
         rs.getInt("respuestas_externas"));
   }
 
-  private static Instant instante(ResultSet rs, String columna) throws SQLException {
+  static Instant instante(ResultSet rs, String columna) throws SQLException {
     Timestamp valor = rs.getTimestamp(columna);
     return valor == null ? null : valor.toInstant();
   }
 
-  private static String escaparLike(String texto) {
+  static String escaparLike(String texto) {
     return texto.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
   }
 }

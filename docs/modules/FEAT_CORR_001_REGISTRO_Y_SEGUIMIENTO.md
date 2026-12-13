@@ -134,6 +134,8 @@ Estos criterios verifican comportamientos confirmados y la matriz inicial propue
 
 ## Interfaz (2026-12-11)
 
+> **Desde el 2026-12-12** el registro admite un documento opcional en el mismo formulario, cada adjunto muestra el estado de su texto y la búsqueda incluye el contenido validado. Se describe en [FEAT-DOC-001](FEAT_DOC_001_OCR_Y_BUSQUEDA_DOCUMENTAL.md), §Interfaz. El adjunto sigue siendo opcional.
+
 Estándares: [FRONTEND_UI_UX_STANDARDS.md](../design/FRONTEND_UI_UX_STANDARDS.md). Solo cambia la presentación y la navegación; los campos, reglas, permisos y operaciones son los descritos arriba.
 
 - **Quién y para qué:** Secretaría/Auxiliar registra y da seguimiento; Coordinación y Dirección consultan y corrigen según la matriz provisional. Lo primero que se necesita es encontrar un oficio y saber si espera respuesta.

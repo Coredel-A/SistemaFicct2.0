@@ -53,9 +53,9 @@ Una sección nueva se agrega al grupo que le corresponde al implementarse su mó
 | Sección | Direcciones |
 |---|---|
 | Inicio | `/` |
-| Correspondencia | `/correspondencia` (filtros y página en la dirección), `/nuevo`, `/:id`, `/:id/reiterativa` |
-| Solicitudes | `/solicitudes` (montada sin cambios mientras el Incremento 3 siga pausado) |
-| Malla curricular | `/malla`, `/nueva?base=`, `/:id` |
+| Correspondencia | `/correspondencia` (filtros y página en la dirección), `/nuevo`, `/:id`, `/:id/reiterativa`; texto de los documentos: `/textos` (`?estado=`, página), `/textos/:id` |
+| Solicitudes | `/solicitudes` (temporadas), `/temporadas/:id` (filtros, `?orden=` y página en la dirección), `/temporadas/:id/recibir`, `/todas`, `/requisitos`, `/:id` |
+| Malla curricular | `/malla`, `/nueva`, `/borradores/:id`, `/:id` |
 | Oferta académica | `/oferta`, `/referencia`, `/nueva?base=`, `/:id` |
 | Mesas y cursos | `/mesas` (examinadora), `/extraordinaria`, `/verano`, `…/nueva`, `/registro/:id?version=`, `/registro/:id/version-nueva?desde=`, `/registro/:id/imprimir`, `/cartas` |
 | Docentes | `/docentes`, `/nuevo`, `/:id` |

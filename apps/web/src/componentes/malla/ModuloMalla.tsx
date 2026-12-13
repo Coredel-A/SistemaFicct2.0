@@ -1,13 +1,16 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Link, Route, Routes, useParams, useSearchParams } from 'react-router';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Link, Route, Routes, useParams } from 'react-router';
 import type { ErrorApi } from '../../api/cliente.ts';
 import {
+  crearBorrador,
+  listarBorradores,
   listarMallas,
   marcarVigente,
   obtenerMalla,
   retirarVigencia,
   rutaDocumentoMalla,
   type DetalleMalla,
+  type ResumenBorrador,
   type ResumenMalla,
 } from '../../api/malla.ts';
 import type { Pagina } from '../../api/paginacion.ts';
@@ -21,8 +24,11 @@ import { Paginacion } from '../Paginacion.tsx';
 import TablaDatos from '../TablaDatos.tsx';
 import { useManejoErrores } from '../useManejoErrores.ts';
 import { useNotificar } from '../useNotificar.ts';
+import EditorBorrador from './EditorBorrador.tsx';
 import EquivalenciasMalla from './EquivalenciasMalla.tsx';
-import FormularioMalla from './FormularioMalla.tsx';
+import HojaMalla from './HojaMalla.tsx';
+import { contenidoDesdeVersion, mallaDeVersion, resumenPlan } from './modeloMalla.ts';
+import NuevaMalla from './NuevaMalla.tsx';
 import VistaMalla from './VistaMalla.tsx';
 
 interface Props {
@@ -34,16 +40,21 @@ const LISTA = 'malla';
 
 /**
  * Malla curricular versionada (Incremento 4, MOD-08; RF-20, CU-18 y CU-20). Lista de versiones,
- * detalle con vista por semestre, versión vigente de cada plan y equivalencias entre planes. El
- * registro, la vigencia y las equivalencias son solo de Dirección (validado el 2026-12-11).
- * Direcciones: `/malla`, `/malla/nueva?base=` y `/malla/:id`.
+ * detalle con sus vistas, versión vigente de cada plan y equivalencias entre planes. Los
+ * borradores, el registro, la vigencia y las equivalencias son solo de Dirección.
+ * Direcciones: `/malla`, `/malla/nueva`, `/malla/borradores/:id` y `/malla/:id`.
  */
 export default function ModuloMalla({ puedeAdministrar, onSesionTerminada }: Readonly<Props>) {
   const props = { puedeAdministrar, onSesionTerminada };
   return (
     <Routes>
       <Route index element={<ListaVersiones {...props} />} />
-      {puedeAdministrar && <Route path="nueva" element={<NuevaVersion {...props} />} />}
+      {puedeAdministrar && (
+        <>
+          <Route path="nueva" element={<NuevaRuta {...props} />} />
+          <Route path="borradores/:id" element={<BorradorRuta {...props} />} />
+        </>
+      )}
       <Route path=":id" element={<DetalleRuta {...props} />} />
     </Routes>
   );
@@ -54,11 +65,10 @@ function useMigas(): Miga[] {
   return [{ etiqueta: 'Malla curricular', ruta: ruta() + busquedaGuardada(LISTA) }];
 }
 
-function useMalla(id: number | undefined, onSesionTerminada: (e: ErrorApi) => void) {
+function useMalla(id: number, onSesionTerminada: (e: ErrorApi) => void) {
   const [detalle, setDetalle] = useState<DetalleMalla>();
   const { error, manejar } = useManejoErrores(onSesionTerminada);
   useEffect(() => {
-    if (id === undefined) return;
     let vigente = true;
     obtenerMalla(id)
       .then((d) => vigente && setDetalle(d))
@@ -67,44 +77,17 @@ function useMalla(id: number | undefined, onSesionTerminada: (e: ErrorApi) => vo
       vigente = false;
     };
   }, [id, manejar]);
-  return { detalle, error, setDetalle };
+  return { detalle, error, setDetalle, manejar };
 }
 
-function NuevaVersion({ onSesionTerminada }: Readonly<Props>) {
-  const { ir, ruta } = useNavegacionModulo();
-  const migas = useMigas();
-  const [parametros] = useSearchParams();
-  const baseId = Number(parametros.get('base')) || undefined;
-  const { detalle: base, error } = useMalla(baseId, onSesionTerminada);
+function NuevaRuta({ onSesionTerminada }: Readonly<Props>) {
+  return <NuevaMalla migas={useMigas()} onSesionTerminada={onSesionTerminada} />;
+}
 
-  if (baseId !== undefined && !base) {
-    return (
-      <div className="seccion">
-        <EncabezadoPagina titulo="Registrar versión de malla" migas={migas} />
-        {error ? <MensajeError error={error} /> : <p className="nota">Cargando…</p>}
-      </div>
-    );
-  }
-  const volver = base ? `/${base.version.id}` : busquedaGuardada(LISTA);
+function BorradorRuta({ onSesionTerminada }: Readonly<Props>) {
+  const id = Number(useParams().id);
   return (
-    <FormularioMalla
-      key={baseId ?? 'nueva'}
-      base={base}
-      migas={
-        base
-          ? [
-              ...migas,
-              {
-                etiqueta: `${base.version.carreraCodigo} · versión ${base.version.numero}`,
-                ruta: ruta(`/${base.version.id}`),
-              },
-            ]
-          : migas
-      }
-      onRegistrada={(d) => ir(`/${d.version.id}`, { reemplazar: true })}
-      onCancelar={() => ir(volver)}
-      onSesionTerminada={onSesionTerminada}
-    />
+    <EditorBorrador key={id} id={id} migas={useMigas()} onSesionTerminada={onSesionTerminada} />
   );
 }
 
@@ -141,15 +124,17 @@ function ListaVersiones({ puedeAdministrar, onSesionTerminada }: Readonly<Props>
     <div className="seccion">
       <EncabezadoPagina
         titulo="Malla curricular"
-        descripcion="Versiones de la malla de cada plan. Ninguna versión se modifica: los cambios se registran como versión nueva. La versión vigente de cada plan la marca el Director."
+        descripcion="Versiones de la malla de cada plan. Una versión registrada no se modifica: los cambios se preparan en un borrador y se registran como versión nueva."
         acciones={
           puedeAdministrar && (
             <button type="button" className="boton boton--primario" onClick={() => ir('/nueva')}>
-              Registrar versión
+              Nueva malla
             </button>
           )
         }
       />
+
+      {puedeAdministrar && <ListaBorradores onSesionTerminada={onSesionTerminada} />}
 
       <form
         role="search"
@@ -187,7 +172,7 @@ function ListaVersiones({ puedeAdministrar, onSesionTerminada }: Readonly<Props>
         clave={(v) => v.id}
         vacio={
           <EstadoVacio titulo="No hay versiones de malla registradas." icono="materia">
-            {puedeAdministrar && 'Use «Registrar versión» para cargar la primera.'}
+            {puedeAdministrar && 'Use «Nueva malla» para preparar la primera.'}
           </EstadoVacio>
         }
         columnas={[
@@ -237,6 +222,62 @@ function ListaVersiones({ puedeAdministrar, onSesionTerminada }: Readonly<Props>
   );
 }
 
+/** Borradores abiertos del Director; sin ninguno, la lista empieza por las versiones. */
+function ListaBorradores({ onSesionTerminada }: Readonly<Pick<Props, 'onSesionTerminada'>>) {
+  const { ruta } = useNavegacionModulo();
+  const [borradores, setBorradores] = useState<ResumenBorrador[]>([]);
+  const { error, manejar } = useManejoErrores(onSesionTerminada);
+
+  useEffect(() => {
+    let vigente = true;
+    listarBorradores()
+      .then((b) => vigente && setBorradores(b))
+      .catch((e: unknown) => vigente && manejar(e));
+    return () => {
+      vigente = false;
+    };
+  }, [manejar]);
+
+  if (error) return <MensajeError error={error} />;
+  if (borradores.length === 0) return null;
+  return (
+    <TablaDatos
+      titulo="Borradores"
+      total={borradores.length}
+      filas={borradores}
+      clave={(b) => b.id}
+      vacio=""
+      columnas={[
+        {
+          titulo: 'Carrera',
+          celda: (b) => (
+            <>
+              <Link className="celda-principal" to={ruta(`/borradores/${b.id}`)}>
+                {b.carreraNombre ?? 'Malla sin carrera'}
+                <span className="solo-lector"> (abrir borrador {b.id})</span>
+              </Link>
+              {b.basadaEnNumero !== null && (
+                <span className="celda-secundaria">A partir de la versión {b.basadaEnNumero}</span>
+              )}
+            </>
+          ),
+        },
+        { titulo: 'Plan', celda: (b) => b.planCodigo ?? '—' },
+        { titulo: 'Materias', celda: (b) => b.materias },
+        {
+          titulo: 'Último cambio',
+          celda: (b) => (
+            <>
+              <span className="celda-principal">{b.actualizadoPor.nombreCompleto}</span>
+              <span className="celda-secundaria">{fechaHora(b.actualizadoEn)}</span>
+            </>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
 function DetalleVersion({
   id,
   puedeAdministrar,
@@ -245,9 +286,24 @@ function DetalleVersion({
   const { ir } = useNavegacionModulo();
   const migas = useMigas();
   const notificar = useNotificar();
-  const { detalle, error, setDetalle } = useMalla(id, onSesionTerminada);
+  const { detalle, error, setDetalle, manejar } = useMalla(id, onSesionTerminada);
   const [vigencia, setVigencia] = useState(false);
+  const [copiando, setCopiando] = useState(false);
+  const [imprimiendo, setImprimiendo] = useState(false);
+  const terminarImpresion = useCallback(() => setImprimiendo(false), []);
+  const malla = useMemo(() => detalle && mallaDeVersion(detalle), [detalle]);
   const v = detalle?.version;
+
+  async function copiar(base: DetalleMalla) {
+    setCopiando(true);
+    try {
+      const b = await crearBorrador(contenidoDesdeVersion(base), base.version.id);
+      ir(`/borradores/${b.resumen.id}`);
+    } catch (e) {
+      manejar(e);
+      setCopiando(false);
+    }
+  }
 
   return (
     <div className="seccion">
@@ -257,19 +313,29 @@ function DetalleVersion({
         sobretitulo={
           v?.vigente && <Etiqueta tono="exito">Vigente del plan {v.planCodigo}</Etiqueta>
         }
+        descripcion={v && resumenPlan(v, v.materias)}
         acciones={
           detalle &&
-          v &&
-          puedeAdministrar && (
+          v && (
             <>
+              {puedeAdministrar && (
+                <button
+                  type="button"
+                  className="boton boton--primario"
+                  disabled={copiando}
+                  onClick={() => void copiar(detalle)}
+                >
+                  Preparar versión nueva
+                </button>
+              )}
               <button
                 type="button"
-                className="boton boton--primario"
-                onClick={() => ir(`/nueva?base=${id}`)}
+                className="boton boton--secundario"
+                onClick={() => setImprimiendo(true)}
               >
-                Registrar versión nueva a partir de esta
+                Exportar a PDF
               </button>
-              {v.planCodigo !== null && (
+              {puedeAdministrar && v.planCodigo !== null && (
                 <button
                   type="button"
                   className="boton boton--secundario"
@@ -284,89 +350,38 @@ function DetalleVersion({
       />
       <MensajeError error={error} />
       {!detalle && !error && <p className="nota">Cargando…</p>}
-      {detalle && v && (
+      {detalle && v && malla && (
         <>
-          <p className="mensaje mensaje--info">{detalle.aviso}</p>
-          <div className="tarjeta">
-            <Datos
-              columnas
-              filas={[
-                ['Carrera', `${v.carreraNombre} (${v.carreraCodigo})`],
-                ['Plan', v.planCodigo ?? 'Sin código de plan'],
-                [
-                  'Vigencia',
-                  v.vigente
-                    ? 'Versión vigente de su plan'
-                    : v.planCodigo === null
-                      ? 'No se puede marcar como vigente: falta el código de plan'
-                      : 'No es la versión vigente de su plan',
-                ],
-                ...(v.duracionAnios !== null || v.cantidadSemestres !== null
-                  ? [
-                      [
-                        'Duración',
-                        [
-                          v.duracionAnios !== null &&
-                            `${v.duracionAnios} ${v.duracionAnios === 1 ? 'año' : 'años'}`,
-                          v.cantidadSemestres !== null && `${v.cantidadSemestres} semestres`,
-                        ]
-                          .filter(Boolean)
-                          .join(' · '),
-                      ] as [string, string],
-                    ]
-                  : []),
-                ...(v.documento
-                  ? [
-                      [
-                        'Documento fuente',
-                        <a key="doc" href={rutaDocumentoMalla(v.id)} download>
-                          {v.documento.nombre}
-                        </a>,
-                      ] as [string, ReactNode],
-                    ]
-                  : []),
-                [
-                  'Registrada por',
-                  `${v.registradoPor.nombreCompleto} · ${fechaHora(v.registradoEn)}`,
-                ],
-                [
-                  'Contenido',
-                  `${v.materias} materias (${v.electivas} electivas) · ${v.relaciones} prerrequisitos`,
-                ],
-              ]}
-            />
-          </div>
-          <VistaMalla detalle={detalle} semestres={v.cantidadSemestres} />
-          <EquivalenciasMalla
-            detalle={detalle}
-            puedeAdministrar={puedeAdministrar}
-            onSesionTerminada={onSesionTerminada}
+          <VistaMalla
+            malla={malla}
+            adicionales={[
+              {
+                id: 'equivalencias',
+                titulo: 'Equivalencias',
+                icono: 'cambios',
+                contenido: (
+                  <EquivalenciasMalla
+                    detalle={detalle}
+                    puedeAdministrar={puedeAdministrar}
+                    onSesionTerminada={onSesionTerminada}
+                  />
+                ),
+              },
+              {
+                id: 'datos',
+                titulo: 'Datos y vigencia',
+                icono: 'documento',
+                contenido: <DatosVersion detalle={detalle} />,
+              },
+            ]}
           />
-          {detalle.vigencias.length > 0 && (
-            <TablaDatos
-              titulo={`Historial de vigencia del plan ${v.planCodigo ?? ''}`}
-              filas={detalle.vigencias}
-              clave={(c) => c.id}
-              vacio="Sin cambios de vigencia."
-              columnas={[
-                {
-                  titulo: 'Versión vigente',
-                  celda: (c) =>
-                    c.versionNumero === null
-                      ? 'Ninguna (vigencia retirada)'
-                      : `Versión ${c.versionNumero}`,
-                },
-                { titulo: 'Motivo', celda: (c) => c.motivo },
-                {
-                  titulo: 'Registro',
-                  celda: (c) => (
-                    <>
-                      <span className="celda-principal">{c.registradoPor.nombreCompleto}</span>
-                      <span className="celda-secundaria">{fechaHora(c.registradoEn)}</span>
-                    </>
-                  ),
-                },
-              ]}
+          {imprimiendo && (
+            <HojaMalla
+              malla={malla}
+              titulo={v.carreraNombre}
+              resumen={resumenPlan(v, v.materias)}
+              marca={`Versión ${v.numero}${v.vigente ? ' (vigente)' : ''}`}
+              onFin={terminarImpresion}
             />
           )}
           {vigencia && (
@@ -388,6 +403,74 @@ function DetalleVersion({
         </>
       )}
     </div>
+  );
+}
+
+function DatosVersion({ detalle }: Readonly<{ detalle: DetalleMalla }>) {
+  const v = detalle.version;
+  return (
+    <>
+      <p className="mensaje mensaje--info">{detalle.aviso}</p>
+      <div className="tarjeta">
+        <Datos
+          columnas
+          filas={[
+            ['Carrera', `${v.carreraNombre} (${v.carreraCodigo})`],
+            ['Plan', v.planCodigo ?? 'Sin código de plan'],
+            [
+              'Vigencia',
+              v.vigente
+                ? 'Versión vigente de su plan'
+                : v.planCodigo === null
+                  ? 'No se puede marcar como vigente: falta el código de plan'
+                  : 'No es la versión vigente de su plan',
+            ],
+            ...(v.documento
+              ? [
+                  [
+                    'Documento fuente',
+                    <a key="doc" href={rutaDocumentoMalla(v.id)} download>
+                      {v.documento.nombre}
+                    </a>,
+                  ] as [string, ReactNode],
+                ]
+              : []),
+            ['Registrada por', `${v.registradoPor.nombreCompleto} · ${fechaHora(v.registradoEn)}`],
+            [
+              'Contenido',
+              `${v.materias} materias (${v.electivas} electivas) · ${v.relaciones} prerrequisitos`,
+            ],
+          ]}
+        />
+      </div>
+      {detalle.vigencias.length > 0 && (
+        <TablaDatos
+          titulo={`Historial de vigencia del plan ${v.planCodigo ?? ''}`}
+          filas={detalle.vigencias}
+          clave={(c) => c.id}
+          vacio="Sin cambios de vigencia."
+          columnas={[
+            {
+              titulo: 'Versión vigente',
+              celda: (c) =>
+                c.versionNumero === null
+                  ? 'Ninguna (vigencia retirada)'
+                  : `Versión ${c.versionNumero}`,
+            },
+            { titulo: 'Motivo', celda: (c) => c.motivo },
+            {
+              titulo: 'Registro',
+              celda: (c) => (
+                <>
+                  <span className="celda-principal">{c.registradoPor.nombreCompleto}</span>
+                  <span className="celda-secundaria">{fechaHora(c.registradoEn)}</span>
+                </>
+              ),
+            },
+          ]}
+        />
+      )}
+    </>
   );
 }
 

@@ -64,8 +64,8 @@ Reglas y criterios:
 - La Dirección realiza la recepción y las verificaciones que le corresponden, y gestiona la derivación al CPD u otra instancia. La validación o ejecución externa no se atribuirá automáticamente a la Dirección.
 - El sistema registrará quién tomó o comunicó cada resultado y si proviene de una decisión interna o de una respuesta externa.
 - Las verificaciones de cupos normales, prerrequisitos, choques y bloqueos deben distinguirse según la información que realmente esté disponible en el sistema. Las validaciones propias del sistema central del CPD no se asumirán verificadas si no hay integración o informe confirmado.
-- Se reciben las solicitudes durante la ventana comunicada, sin excluir automáticamente a quienes tengan un PPA menor a 60. Al cierre, el sistema puede ordenar o presentar el PPA de mayor a menor junto con los cupos disponibles como apoyo al análisis; las autoridades deciden y registran el resultado.
-- La selección y las excepciones se acuerdan en una reunión de autoridades; el sistema guarda la decisión, responsables, fecha, periodo, cupos de referencia y evidencia disponible. No admite, rechaza ni asigna automáticamente.
+- Se reciben las solicitudes durante la ventana comunicada, sin excluir automáticamente a ninguna. Fuera de ella no se reciben. La lista se ordena por PPA como ayuda, y los casos especiales se revisan además según las normas aplicables ([temporadas de recepción, 2026-12-12](./decisions/DECISION_REGISTER.md)).
+- La selección y las excepciones se acuerdan en una reunión de autoridades; el sistema guarda la decisión, responsables, fecha, periodo y evidencia disponible. Los cupos son internos de la Dirección y no se registran (2026-12-12). No admite, rechaza ni asigna automáticamente.
 - La entrevista menciona reuniones con Dirección, Decanato y Vicedecanato; se debe confirmar quiénes participan y firman en cada proceso/convocatoria.
 - La respuesta posterior del CPD es un resultado externo separado de la decisión interna y puede confirmar, observar o rechazar lo solicitado según sus verificaciones.
 
@@ -76,10 +76,10 @@ Incluye cambios de carrera, carrera paralela, cambio de residencia, traspasos y 
 - La entrevista indica que existen requisitos universitarios base y que cada oficina podría añadir o retirar requisitos locales, pero no define los límites de esa facultad. El sistema distinguirá requisito base de requisito local, su fuente, vigencia y versión; no permitirá omitir un requisito base marcado como obligatorio sin autorización validada.
 - Una solicitud conservará la versión del catálogo de requisitos aplicada al momento de su recepción. La posibilidad de actualizar requisitos se implementará inicialmente como administración de catálogos con historial, no como sustitución retroactiva de solicitudes existentes.
 - Las fechas de recepción proceden de una comunicación o resolución de autoridades superiores. Una ampliación debe registrarse con su autorización, evidencia, vigencia y usuario que la incorpora.
-- Para iniciar, usar estados comunes editables por proceso: `Recibida`, `En revisión`, `Observada`, `Derivada`, `Respuesta externa recibida`, `Finalizada` y `Cancelada`. Son etiquetas operativas provisionales; no forman una máquina universal ni autorizan por sí solas una transición o decisión.
+- Estados de una solicitud (2026-12-12): `Recibida`, `En revisión`, `Observada`, `Aprobada`, `Rechazada`, `Finalizada` y `Anulada`. La derivación y la respuesta externa se anotan en el historial. Son etiquetas operativas provisionales; no forman una máquina universal ni autorizan por sí solas una transición o decisión.
 - “Exención de pruebas de ingreso” se refiere, según la aclaración actual, a profesionales que solicitan no rendir CUP o PSA. CUP incluye cursos y exámenes; PSA es un examen directo. La elegibilidad exacta, documentos obligatorios y autoridad final deben confirmarse contra la convocatoria/requisito vigente.
 - El PPA de 60 puntos es una referencia para apoyar el análisis, no una condición automática ni una decisión del sistema.
-- En los casos especiales descritos se recepcionan todas las solicitudes y al cierre se comparan los PPA de mayor a menor respecto a los cupos disponibles. El orden es una ayuda para deliberación, no una selección automática. Las autoridades competentes registran la determinación y el sistema conserva el resultado y su evidencia.
+- En cambio de carrera, carrera paralela, cambio de residencia y traspaso se recepcionan todas las solicitudes, sin excluir a quienes tengan un PPA menor a 60, y al cierre se comparan los PPA de mayor a menor respecto a los cupos disponibles (corregido según el [contraste del 2026-12-12](./decisions/DECISION_REGISTER.md); antes se atribuía a los casos especiales). El orden es una ayuda para deliberación, no una selección automática. Las autoridades competentes registran la determinación y el sistema conserva el resultado y su evidencia.
 - Se podrán registrar datos geográficos requeridos para estadísticas de cambio de residencia, limitados a lo necesario para ese propósito.
 - El flujo campus/CPD se registrará como derivación y respuesta externa, sin atribuir la decisión externa a la Dirección; la asociación exacta entre trámites y unidades sigue pendiente.
 - No se habilitará acceso de postulantes o estudiantes al sistema. La recepción y el seguimiento se realizan por personal interno.
@@ -332,7 +332,7 @@ La planificación ejecutable por entregables, dependencias, criterios de salida 
 
 - Registro interno de solicitudes, versiones de requisitos y ventanas autorizadas.
 - Exención de pruebas CUP/PSA como tipo de trámite, tras validar su formulario vigente.
-- Recepción de todas las solicitudes de casos especiales, comparación humana por PPA y cupos, y registro separado del resultado CPD.
+- Recepción de todas las solicitudes. Comparación humana por PPA y cupos en los trámites de ingreso, revisión por normas de los casos especiales, y registro separado del resultado CPD.
 
 ### Incremento 4 — planificación y servicios académicos
 
@@ -388,7 +388,7 @@ La planificación ejecutable por entregables, dependencias, criterios de salida 
 - El límite provisional de cinco materias corresponde a los casos especiales académicos; no se aplica por defecto a otros trámites.
 - La exención aclarada es exención de pruebas de ingreso CUP/PSA; la elegibilidad y los requisitos vigentes aún deben validarse.
 - CUP comprende cursos con exámenes; PSA es un examen directo.
-- En casos especiales se reciben todas las solicitudes y el PPA se considera al cierre junto con cupos disponibles; la decisión final es humana.
+- Se reciben todas las solicitudes. En los trámites de ingreso el PPA se considera al cierre junto con los cupos disponibles; los casos especiales se revisan por normas. La decisión final es humana.
 - Mesa examinadora, mesa extraordinaria y curso de verano son flujos distintos con dependencias externas.
 - Las postulaciones docentes llegan por correo oficial; el correo no se integrará inicialmente y se propone restringir el CV completo a Dirección.
 - La oferta virtual en Sistemas está en conflicto de alcance; no se implementa en la primera versión hasta resolverlo.

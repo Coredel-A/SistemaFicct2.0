@@ -2,8 +2,9 @@ package bo.edu.uagrm.ficct.api.solicitudes;
 
 /**
  * Entradas del historial de una solicitud. <strong>Catálogo inicial revisable</strong> (DEC-F-022):
- * no son estados ni transiciones (DEC-T-005 pendiente) y ninguna representa una decisión. Las
- * derivaciones y respuestas externas se distinguen como eventos de otra unidad.
+ * no son estados ni transiciones (DEC-T-005 pendiente). Solo {@link #DETERMINACION} guarda lo que
+ * resolvieron las autoridades; las derivaciones y respuestas externas se distinguen como eventos de
+ * otra unidad.
  */
 public enum TipoActuacionSolicitud {
   /** Alta de la solicitud (sistema). */
@@ -20,7 +21,19 @@ public enum TipoActuacionSolicitud {
    * Respuesta comunicada por otra unidad. Es un dato externo: no es una decisión de la Dirección ni
    * del sistema.
    */
-  RESPUESTA_EXTERNA("Respuesta de unidad externa", true);
+  RESPUESTA_EXTERNA("Respuesta de unidad externa", true),
+  /** El personal anotó qué requisitos se cumplen, faltan o no aplican. */
+  REQUISITOS_REVISADOS("Requisitos verificados", false),
+  /** Se pasó a revisión para la reunión de las autoridades. */
+  EN_REVISION("En revisión", false),
+  /** Lo que resolvieron las autoridades, registrado por el Director. */
+  DETERMINACION("Determinación de las autoridades", false),
+  /** El trámite terminó después de resolverse. */
+  FINALIZACION("Trámite finalizado", false),
+  /** Corrección de datos con motivo; guarda los valores anteriores. */
+  CORRECCION("Corrección de datos", false),
+  /** Anulación con motivo; la solicitud queda de solo lectura. */
+  ANULACION("Anulación", false);
 
   private final String etiqueta;
   private final boolean externo;

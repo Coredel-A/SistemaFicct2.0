@@ -85,21 +85,23 @@ La fuente de RF/CU es [ESPECIFICACION_CONSOLIDADA_SISTEMA.md](../ESPECIFICACION_
 
 - Captura interna de solicitud con tipo, persona, periodo, requisitos/versiones y evidencia.
 - Catálogo inicial de requisitos: diferenciar base universitario y requisito local, registrar fuente/versión y no sobrescribir expedientes.
-- Ventanas y ampliaciones con documento autorizante.
-- Registrar exención de pruebas CUP/PSA conforme al checklist confirmado.
-- Casos especiales: recepción de todas las solicitudes, tabla ordenable por PPA, cupos disponibles y decisión humana; configuración provisional de cinco materias con historial.
+- Temporadas de recepción por trámite y periodo, con ampliaciones y documento autorizante; fuera de ellas no se recibe.
+- Varios documentos por solicitud y lectura OCR que sugiere los datos.
+- Registrar exención de pruebas CUP/PSA con la lista de requisitos de las entrevistas, por confirmar.
+- Lista de cada temporada ordenable por PPA y filtrable; decisión humana, sin registrar cupos.
+- Casos especiales: materias y grupo pedidos, y configuración provisional de cinco materias con historial.
 - Registrar derivación y respuesta externa del CPD/campus.
 - Estados iniciales sencillos, propios del proceso; historial inalterable por operaciones ordinarias.
 
 **Aceptación:** PPA menor a 60 no causa rechazo automático; el sistema no decide admisión; la respuesta del CPD está claramente distinguida de la decisión interna.
 
-**Estado de secuencia (2026-12-09):** **pausado, no completado ni cancelado**, por solicitud del usuario, para priorizar el Incremento 4. Se conserva intacto el trabajo existente (código, migración V4, pruebas y FEAT-SOL-001) y siguen vigentes sus criterios pendientes y bloqueos (ver el tracker). Se retomará después.
+**Estado (2026-12-12):** reanudado e implementado por instrucción del usuario, con lo que resolvieron las entrevistas (estuvo pausado desde el 2026-12-09). Rediseñado el mismo día con las temporadas de recepción que definió el usuario. Listo para desarrollo con cinco reglas provisionales por confirmar (FEAT-SOL-001). No apto para producción.
 
 ### Incremento 4 — planificación y servicios académicos
 
 **Módulos:** MOD-06, MOD-07, MOD-08 y MOD-09.
 
-**Cambio de secuencia (2026-12-09):** el plan original condicionaba el inicio del código de este incremento al cierre del Incremento 3. Por instrucción expresa del usuario, esa condición queda sustituida temporalmente: el Incremento 4 pasa a ser el trabajo activo mientras el Incremento 3 permanece pausado. El cambio no modifica el Incremento 3 ni sus datos/procesos, ni adelanta el directorio central de estudiantes (que sigue planificado tras retomar y cerrar el Incremento 3).
+**Cambio de secuencia (2026-12-09):** el plan original condicionaba el inicio del código de este incremento al cierre del Incremento 3. Por instrucción expresa del usuario, esa condición queda sustituida temporalmente: el Incremento 4 pasa a ser el trabajo activo mientras el Incremento 3 permanece pausado. El cambio no modifica el Incremento 3 ni sus datos/procesos, ni adelanta el directorio central de estudiantes (que sigue planificado tras retomar y cerrar el Incremento 3). El Incremento 3 se reanudó el 2026-12-12.
 
 **Estado (2026-12-11):** listo para desarrollo, con los criterios de aceptación cubiertos (ver el tracker y FEAT-ACAD-001, §Cierre del Incremento 4). Para producción falta la primera prueba de restauración en el servidor real.
 
@@ -198,7 +200,7 @@ Orden acordado el 2026-12-11 para llevarlas a los estándares de interfaz, sin c
 2. Correspondencia e Inicio.
 3. Mesas y cursos, Docentes y Cobertura.
 4. Malla, Postulantes y Cuentas.
-5. Solicitudes, solo al reanudar el Incremento 3.
+5. Solicitudes (hecho el 2026-12-12).
 
 ## 6. Gestión de cambios
 

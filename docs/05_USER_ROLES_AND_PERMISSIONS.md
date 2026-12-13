@@ -37,7 +37,7 @@ Estudiantes, postulantes docentes, CPD, campus, Consejo de Carreras y otras unid
 | Trámites y casos especiales | Acceso completo; registrar o revisar determinaciones humanas según el proceso. | Gestionar y revisar casos; registrar determinaciones humanas cuando le correspondan según el proceso. | Registrar recepción, documentos, observaciones y seguimiento; no aprobar por el solo hecho de registrar. |
 | Planificación, mesas, cursos, migraciones y cobertura docente | Acceso completo y control de configuración crítica. | Crear, consultar y actualizar la gestión académica operativa. | Registrar documentos/estados recibidos, consultar y generar reportes autorizados. |
 | Postulantes docentes y currículums | Acceso a todos los datos y documentos. | Sin acceso a postulaciones ni CV en la propuesta V1. | Sin acceso a postulaciones ni CV en la propuesta V1. |
-| POA | Acceso completo, incluida información económica detallada. | Consultar y trabajar con información operativa no económica y reportes autorizados. | Sin acceso a información POA en la propuesta V1. |
+| POA | Acceso completo, incluida información económica detallada. Único que lee, registra y agrega documentos del POA. | Consultar y trabajar con información operativa no económica y reportes autorizados. | Sin acceso a información POA en la propuesta V1. |
 | Titulados, eventos, asistencia y certificados | Acceso completo. | Registrar, consultar y actualizar la gestión operativa. | Registrar, consultar, dar seguimiento y preparar reportes autorizados. |
 | Búsqueda, reportes y exportación | En todas las áreas, respetando la clasificación de datos. | En áreas operativas autorizadas; sin datos de CV ni POA económico. | Solo datos necesarios para sus funciones; sin CV ni POA económico. |
 | Auditoría | Consultar bitácora completa y revisar operaciones sensibles. | Sin acceso a la bitácora completa. | Sin acceso a la bitácora completa. |
@@ -74,12 +74,13 @@ Base provisional de desarrollo, no política institucional definitiva. La matriz
 | Corregir metadatos de correspondencia con motivo e historial (2026-12-08) | Sí | Sí | Sí |
 | Anular correspondencia (conserva registro y evidencia) | No (403): sin autorización explícita en la matriz; pendiente de validación de Dirección/Secretaría | Igual | Igual |
 | Borrar correspondencia, historial, adjuntos o relaciones | No existe la operación; la base de datos lo rechaza | Igual | Igual |
-| Consultar solicitudes, historial, documentos, catálogo de requisitos, límite de materias y cupos de referencia (Incremento 3) | Sí | Sí | Sí |
-| Registrar solicitudes, observaciones, actuaciones, documentos, derivaciones y respuestas externas (Incremento 3) | Sí | Sí | Sí |
-| Ver la comparación de casos especiales por PPA y cupos (Incremento 3) | Sí | Sí | No (403) |
-| Registrar versiones del catálogo de requisitos; cambiar el límite de materias; registrar cupos de referencia (Incremento 3) | Sí | No (403) | No (403) |
+| Consultar temporadas, solicitudes, historial, documentos, catálogo de requisitos y límite de materias (Incremento 3) | Sí | Sí | Sí |
+| Recibir documentos y leerlos con OCR; registrar solicitudes, requisitos verificados, observaciones, actuaciones, documentos, derivaciones y respuestas externas; corregir solicitudes con motivo (Incremento 3) | Sí | Sí | Sí |
+| Crear temporadas de recepción y cambiar sus fechas; pasar solicitudes a revisión y finalizarlas (Incremento 3) | Sí | Sí | No (403) |
+| Registrar versiones del catálogo de requisitos; cambiar el límite de materias (Incremento 3) | Sí | No (403) | No (403) |
 | Consultar versiones de la malla curricular y su vista por semestre (Incremento 4, MOD-08) | Sí | Sí | Sí |
 | Registrar una versión de la malla curricular (Incremento 4, MOD-08; CU-18: Dirección administra la malla como propuesta inicial) | Sí | No (403): edición/revisión por Coordinación pendiente de validación (DEC-F-023) | No (403) |
+| Ver, crear, editar y descartar borradores de malla, y leer un archivo para empezarlos (Incremento 4, MOD-08; aprobado por el usuario el 2026-12-12) | Sí | No (403) | No (403) |
 | Modificar, borrar o publicar una versión de malla | No existe la operación; la base de datos rechaza modificar o borrar | Igual | Igual |
 | Ver planes de mesas y cursos de verano (Incremento 4, MOD-07; 2026-12-11) | Sí | Sí | Solo los aceptados |
 | Registrar planes de mesas, cursos y oferta, sus versiones, estados y documentos (Incremento 4) | Sí | Sí | No (403) |
@@ -89,12 +90,13 @@ Base provisional de desarrollo, no política institucional definitiva. La matriz
 | Consultar y registrar convocatorias de postulantes docentes con sus criterios y las postulaciones recibidas (Incremento 5, MOD-10) | Sí | No (403) | No (403) |
 | Adjuntar el CV al registrar la postulación, ver sus metadatos y descargar el CV completo (Incremento 5, MOD-10; DEC-F-014) | Sí | No (403) | No (403) |
 | Modificar o borrar convocatorias, postulaciones o CV; seleccionar postulantes o darlos de alta como docentes | No existe la operación; la base de datos rechaza modificar o borrar | Igual | Igual |
-| Registrar determinaciones humanas, estados, corregir o anular solicitudes | No implementado (decisiones pendientes) | Igual | Igual |
+| Registrar la determinación de las autoridades; anular solicitudes (Incremento 3) | Sí | No (403) | No (403) |
+| Editar la situación de una solicitud | No existe la operación; se deduce de lo registrado | Igual | Igual |
 | Borrar solicitudes, historial, versiones de requisitos, parámetros o cupos | No existe la operación; la base de datos lo rechaza | Igual | Igual |
 
 Las filas del Incremento 2 aplican la fila "Correspondencia y documentos" de la §3 (permisos `CONSULTAR_CORRESPONDENCIA` y `REGISTRAR_CORRESPONDENCIA`). La parte "modificar" de esa fila se aplica como `CORREGIR_CORRESPONDENCIA` (base provisional de FEAT-CORR-001: se conserva el valor anterior, el motivo, el actor y la fecha). La matriz no menciona anular, por lo que `ANULAR_CORRESPONDENCIA` no se asigna a ningún perfil.
 
-Las filas del Incremento 3 aplican "Trámites y casos especiales" (registrar recepción, documentos, observaciones y seguimiento para los tres perfiles; "gestionar y revisar casos" para Director y Coordinación) y "Parámetros críticos y catálogos globales" (administra el Director; los demás consultan). Ver [FEAT-SOL-001](./modules/FEAT_SOL_001_SOLICITUDES_Y_CASOS_ESPECIALES.md).
+Las filas del Incremento 3 aplican "Trámites y casos especiales" (registrar recepción, documentos, observaciones y seguimiento para los tres perfiles; "gestionar y revisar casos" para Director y Coordinación) y "Parámetros críticos y catálogos globales" (administra el Director; los demás consultan). Que los tres perfiles corrijan y solo el Director anule es provisional (2026-12-12). Ver [FEAT-SOL-001](./modules/FEAT_SOL_001_SOLICITUDES_Y_CASOS_ESPECIALES.md).
 
 ## 5. Requisitos mínimos antes de habilitar producción
 

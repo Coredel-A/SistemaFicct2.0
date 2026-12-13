@@ -1,7 +1,7 @@
 # Estado y Backlog de Implementación
 
-**Última actualización:** 2026-12-11
-**Estado global:** Incrementos 0 y 1 listos para desarrollo. Incremento 2 (correspondencia y documentos) listo para desarrollo con alcance parcial: base validada en local y con commit; la base provisional del 2026-12-08 (campos mínimos, corrección, anulación, bandeja) está implementada y validada en local, sin commit. **No apto para producción.** CI pendiente hasta el push. Incremento 3 (solicitudes y casos especiales): primer recorrido implementado y validado en local (2026-12-08), parcialmente especificado; sin commit; **no apto para producción**; **pausado desde el 2026-12-09** por solicitud del usuario (no completado ni cancelado). **Incremento 4** (planificación académica) **listo para desarrollo el 2026-12-11**; no apto para producción hasta la primera prueba de restauración en el servidor real. Existe una base operativa provisional para orientar cambios futuros; la validación institucional y la política de conservación/respaldos antes de producción siguen pendientes.
+**Última actualización:** 2026-12-12
+**Estado global:** Incrementos 0 y 1 listos para desarrollo. Incremento 2 (correspondencia y documentos) listo para desarrollo con alcance parcial: base validada en local y con commit; la base provisional del 2026-12-08 (campos mínimos, corrección, anulación, bandeja) está implementada y validada en local, sin commit. **No apto para producción.** CI pendiente hasta el push. Incremento 3 (solicitudes y casos especiales): reanudado e implementado el 2026-12-12 con lo resuelto en las entrevistas; listo para desarrollo con cinco reglas provisionales; cambios de esta etapa sin commit; **no apto para producción**. **Incremento 4** (planificación académica) **listo para desarrollo el 2026-12-11**; no apto para producción hasta la primera prueba de restauración en el servidor real. Existe una base operativa provisional para orientar cambios futuros; la validación institucional y la política de conservación/respaldos antes de producción siguen pendientes.
 **Plan:** [IMPLEMENTATION_ROADMAP.md](./IMPLEMENTATION_ROADMAP.md)  
 **Catálogo funcional:** [MODULE_CATALOG.md](../MODULE_CATALOG.md)  
 **Fuente de requisitos:** [ESPECIFICACION_CONSOLIDADA_SISTEMA.md](../ESPECIFICACION_CONSOLIDADA_SISTEMA.md)
@@ -53,10 +53,10 @@ Las casillas `[X]` en la sección documental significan que existe el documento;
 | 0 | Decisiones de arranque y esqueleto reproducible | Listo (2026-12-07): validado en local y en CI |
 | 1 | MOD-01 acceso, permisos iniciales y auditoría | Listo para desarrollo (2026-12-07): criterios del roadmap verificados en local y commit creado; CI pendiente hasta el push; validación de Dirección requerida antes de producción |
 | 2 | MOD-02 correspondencia y MOD-03 documentos | Listo para desarrollo con alcance parcial (2026-12-07): criterios del roadmap verificados en local y commit creado; CI pendiente hasta el push. Base provisional documentada el 2026-12-08 para campos, corrección/anulación, indicadores y avisos; falta validación de autoridades y adaptar/probar el comportamiento si se decide implementarla. Sigue pendiente la vinculación a expediente. Carga en producción bloqueada por conservación, respaldos y prueba de restauración aprobados. |
-| 3 | MOD-04 trámites estudiantiles y MOD-05 casos especiales | **Pausado (2026-12-09)** por solicitud del usuario para priorizar el Incremento 4; no completado ni cancelado, se retomará después. Estado al pausar — En progreso (2026-12-08): primer recorrido validado en local (registro, consulta, historial, documentos, catálogo versionado de requisitos, derivación/respuesta externa, límite de materias con historial, cupos de referencia y comparación por PPA sin decisión). Sin commit. Bloqueado en determinaciones humanas, estados, exención CUP/PSA y requisitos obligatorios (ver FEAT-SOL-001). Ventanas/ampliaciones pendientes de implementar. **No apto para producción.** |
+| 3 | MOD-04 trámites estudiantiles y MOD-05 casos especiales | **Listo para desarrollo con reglas provisionales (2026-12-12):** temporadas de recepción, varios documentos con lectura OCR, lista por PPA, requisitos verificados, estados, resultado, seguimiento, corrección, anulación y límite de materias ([FEAT-SOL-001](../modules/FEAT_SOL_001_SOLICITUDES_Y_CASOS_ESPECIALES.md)). Faltan confirmar las cinco reglas provisionales y las listas de requisitos. **No apto para producción.** |
 | 4 | MOD-08 malla curricular, MOD-09 directorio/cobertura docente, MOD-06 oferta por periodo y MOD-07 mesas/cursos | **Listo para desarrollo (2026-12-11):** decisiones de la Dirección (§Validación del Incremento 4) y definiciones delegadas por el usuario implementadas (V12 y V13), con las validaciones de API y web en verde ([FEAT-ACAD-001](../modules/FEAT_ACAD_001_MALLA_Y_OFERTA_ACADEMICA.md), §Cierre del Incremento 4). Fuera de alcance, sin bloquearlo: oferta virtual (DEC-F-010) y directorio central de estudiantes (tras el Incremento 3). Carga de documentos en producción condicionada a la primera prueba de restauración en el servidor real ([RESPALDOS_Y_RESTAURACION](../operations/RESPALDOS_Y_RESTAURACION.md)). **No apto para producción hasta ese paso operativo.** |
 | 5 | MOD-10 postulantes, MOD-11 POA y MOD-12 memoria institucional | **Listo para desarrollo (2026-12-11):** definiciones del usuario (DECISION_REGISTER, §Validación del Incremento 5) implementadas con V14–V16 y validaciones de API y web en verde ([FEAT-POST-001](../modules/FEAT_POST_001_CONVOCATORIAS_Y_POSTULANTES.md), [FEAT-INST-001](../modules/FEAT_INST_001_POA_Y_MEMORIA_INSTITUCIONAL.md)). Pendientes que no lo bloquean: formulario público de asistencia (QR; sin cuentas externas en el alcance actual), retención de CV y catálogos oficiales de modalidad y tipo de evento. **No apto para producción hasta la primera prueba de restauración.** |
-| 6 | MOD-13 OCR/importación y MOD-14 búsqueda | Pendiente |
+| 6 | MOD-13 OCR/importación y MOD-14 búsqueda | **En progreso (2026-12-11):** primer recorrido validado en local para adjuntos de correspondencia (procesar una copia, revisar, validar y buscar; V17 y servicio `apps/ocr`) ([FEAT-DOC-001](../modules/FEAT_DOC_001_OCR_Y_BUSQUEDA_DOCUMENTAL.md)). Sin commit. **Bloqueado:** importador del CPD (RF-28, CU-27), sin muestras autorizadas. Parcial: RF-27 (solo texto validado de correspondencia). Pendiente: cola durable, autenticación entre servicios y validación de permisos. **No apto para producción.** |
 | 7 | MOD-15 alertas y MOD-16 reportes/analítica descriptiva | Pendiente |
 | 8 | MOD-16 predicción, MOD-17 RPA y MOD-14 asistente | Pendiente |
 | 9 | Endurecimiento, aceptación y operación | Pendiente |
@@ -84,9 +84,114 @@ Al finalizar una tarea de desarrollo, actualizar este archivo con:
 - pruebas y comandos realmente ejecutados con resultado;
 - decisiones nuevas o bloqueos;
 - resultado de CA-16 si cambió la interfaz;
-- estado de salida (`Pendiente`, `En progreso`, `Bloqueado`, `Listo`).
+- estado de salida (`Pendiente`, `En progreso`, `Bloqueado`, `Listo`). **Incremento 6** (OCR y búsqueda documental) **en progreso** desde el 2026-12-11: primer recorrido validado en local, sin commit; importador del CPD bloqueado; no apto para producción.
 
 No usar “Listo” para un módulo completo si hay criterios bloqueantes o decisiones críticas sin resolver.
+
+### Sesión 2026-12-13 — Incremento 4: registro de mesas y cursos
+
+- **Entregado (RF-19, CU-19):** lista compacta de sesiones editadas de a una, estados, errores junto al campo, avisos de choque de docente o aula y vista previa al lado. Sirve a mesa examinadora, mesa extraordinaria, curso de verano y versiones nuevas. Ver FEAT-ACAD-001, §Interfaz del registro de mesas y cursos.
+- **Archivos:** `componentes/mesas` (`FormularioMesa`, `EditorSesiones`, `CamposSesion`, `PanelVistaPrevia`, `sesiones.ts`), `comunes.tsx` e `index.css`. Sin cambios en la API.
+- **Corregido:** la pestaña «Mesa examinadora» no se marcaba al registrar, y un mensaje mostraba un código interno.
+- **Validaciones:** web 142/142, formato, tipos, lint y compilación correctos.
+- **CA-16:** recorrido en Chrome a 1366, 820 y 420 px con registro real de los tres procesos y de una versión nueva en un entorno temporal. Cumple.
+- **Límite:** los choques se buscan solo dentro del mismo registro.
+- **Estado:** Listo para desarrollo. No apto para producción.
+
+### Sesión 2026-12-12 — Incremento 5: lectura y análisis del POA
+
+- **Entregado (RF-22, CU-22):** documentos digital y firmado por gestión, lectura del PDF con comprobación del Director, partidas de gasto, análisis entre gestiones y rediseño del módulo (V22, `POST /v1/tablas` en `apps/ocr`). Ver la ficha FEAT-INST-001.
+- **Datos de prueba:** `datos-prueba/poa`, ficticios. A pedido del usuario se cargaron los años 2022 a 2026 en su base de desarrollo; `quitar` los retira.
+- **Validaciones:** API 331/331 y Spotless; web 133/133, formato, tipos, lint y compilación correctos; servicio OCR 28/28. V22 se aplicó en la base de desarrollo, que no tenía POA registrados; no tiene una prueba de migración propia con POA anteriores.
+- **CA-16:** recorrido en Chrome como Director y Secretaría a 1366 px, y como Director a 420 px. Cumple.
+- **Límites:** sin un POA real de la carrera para comprobar la lectura. En algunos escaneos de prueba el código de la actividad perdió el punto («1.2» como «12»); los montos salieron exactos. Las tablas sin líneas no se reconocen.
+- **Estado:** Listo para desarrollo. No apto para producción.
+
+### Sesión 2026-12-12 — Incremento 4: borradores, lectura de archivos y rediseño de la malla
+
+- **Entregado:** borradores de malla solo para el Director (V21), lectura de XLSX, CSV, PDF e imágenes con el servicio OCR local (`POST /v1/posiciones`), área y mención opcionales, exportación a PDF y rediseño completo de la interfaz. Ver la ficha FEAT-ACAD-001.
+- **Corregido:** el nombre de la carrera se mostraba como «IngenierÃa» por la codificación de `application.properties`.
+- **Validaciones:** API 309/309 y Spotless; web 128/128, formato, tipos, lint y compilación correctos. V21 no tiene una prueba de migración propia: la ejercitan las pruebas de borradores sobre PostgreSQL 17.
+- **CA-16:** recorrido en Chrome a 1366 y 420 px, con pantalla completa, teclado cubierto por pruebas automáticas y hoja en PDF. Cumple, con la excepción de desplazamiento del diagrama descrita en la ficha.
+- **Límites:** no se probó con un Excel real de la Dirección. La imagen de ejemplo da 53 materias en su semestre, con errores en varios nombres. Las flechas no se leen.
+
+### Sesión 2026-12-12 — Incremento 3: documento de la temporada
+
+- **Instrucción del usuario:** adjuntar el documento que autoriza la temporada, de forma opcional, y quitar la autoridad firmante y la observación.
+- **Implementado:** `V20__documento_de_la_temporada.sql` (no destructiva); `POST /api/temporadas` y `/fechas` pasan a multipart con un PDF opcional; `GET /api/temporadas/{id}/documentos/{documentoId}`; formularios de alta y de cambio de fechas. Lo escrito en registros anteriores se sigue mostrando.
+- **RF/CU:** RF-09, RF-24; CU-13.
+- **Validaciones:** API, 292 pruebas en verde; web, `lint`, `typecheck`, `format:check`, 121 pruebas y `build` en verde. CA-16 en Chrome a 1366 y 420 px, con datos ficticios: crear con PDF, ampliar sin documento y descargar el original.
+- **Estado de salida:** `Listo` para desarrollo; no apto para producción.
+
+### Sesión 2026-12-12 — Incremento 3: temporadas de recepción
+
+- **Instrucción del usuario:** organizar la recepción por temporadas, recibir varios documentos, llenar datos desde ellos, definir estados, quitar la comparación por PPA y los casos especiales como secciones, y no registrar cupos (DECISION_REGISTER, «Temporadas de recepción»).
+- **Implementado:**
+  - Base de datos: `V19__temporadas_de_recepcion.sql`, no destructiva.
+  - API: `/api/temporadas`, `/api/solicitudes/lectura`, `/revision` y `/finalizacion`. Se retiraron `/api/ventanas-recepcion`, la comparación, los cupos y la revisión de casos especiales. `REVISAR_SOLICITUDES` y `ADMINISTRAR_TEMPORADAS` sustituyen a los permisos anteriores.
+  - Web: temporadas, recepción con varios documentos y lectura, lista ordenable y filtrable, y resultado desde la lista.
+- **RF/CU:** RF-09 a RF-15 y RF-24; CU-09 a CU-15, CU-34 y CU-24 parcial.
+- **Validaciones:**
+  - API: `./mvnw -B verify`, 290 pruebas en verde.
+  - Web: `lint`, `format:check`, `typecheck`, `vitest run` (121 pruebas) y `build`, en verde. Una ejecución tuvo 5 fallos en pruebas del Incremento 4; las dos siguientes, sin cambios, pasaron completas.
+  - CA-16 en Chrome sin interfaz, con datos ficticios, OCR real y un entorno desechable: recorrido con los tres perfiles y capturas a 1366 y 420 px. Incluye subir y leer varios documentos, que antes no se había probado en el navegador.
+  - Lectura con las tres muestras del usuario: la carta da todos sus datos; la boleta, nombre y registro; la malla, el nombre; el histórico (agregado después), nombre, registro y P.P.A.C. Sus datos no se copiaron a pruebas ni documentos.
+- **No verificado:** CI (sin commit ni push), y lector de pantalla.
+- **Pendiente de la Dirección:** las reglas provisionales y las listas de requisitos (FEAT-SOL-001).
+- **Estado de salida:** Incremento 3 `Listo` para desarrollo; no apto para producción.
+
+### Sesión 2026-12-12 — Incremento 3: solicitudes y casos especiales (reemplazada en parte por la anterior)
+
+- **Instrucción del usuario:** contrastar los pendientes con las entrevistas e implementar el Incremento 3 con lo que se pudiera resolver. Levanta la pausa del 2026-12-09.
+- **Corrección de fondo:** la comparación por PPA corresponde a los trámites de ingreso, no a los casos especiales. Se corrigieron la especificación, la ficha y el sistema (ver DECISION_REGISTER, contraste del 2026-12-12).
+- **Implementado:**
+  - Base de datos: `V18__solicitudes_determinaciones_y_recepcion.sql`, no destructiva.
+  - API: `ResolucionService`, `TramitesService` y `ResolucionRepositorio`; requisitos, determinaciones, correcciones, anulación, fechas de recepción, cupos y comparación por trámite. `COMPARAR_SOLICITUDES` sustituye a `COMPARAR_CASOS_ESPECIALES`, y `/api/casos-especiales/revision` a `/comparacion`.
+  - Web: sección Solicitudes rediseñada con direcciones propias y paginación, que quedaba pendiente.
+- **RF/CU:** RF-09 a RF-16 y RF-24; CU-09 a CU-16 y CU-34.
+- **Validaciones:**
+  - API: `./mvnw -B verify`, 281 pruebas en verde.
+  - Web: `lint`, `format:check`, `typecheck`, `npx vitest run --maxWorkers=2` (117 pruebas) y `build`, en verde.
+  - CA-16 en Chrome sin interfaz, con datos ficticios y en un entorno desechable ya eliminado: 40 comprobaciones correctas y revisión de las capturas a 1366 y 420 px. Cubren el recorrido completo como Director, el acceso de Coordinación y Secretaría, el uso con teclado y el foco.
+- **No verificado:** CI (sin commit ni push), lector de pantalla y carga de un documento en una solicitud desde el navegador (cubierta en la API).
+- **Pendiente de la Dirección:** las cuatro reglas provisionales y las listas iniciales de requisitos (FEAT-SOL-001).
+- **Estado de salida:** Incremento 3 `Listo` para desarrollo; no apto para producción.
+
+### Sesión 2026-12-12 — Incremento 6: OCR integrado en Correspondencia
+
+- **Aporte del usuario:** el OCR solo sirve a la correspondencia, así que debe estar dentro de ella y no en una sección aparte. Aprobó registrar el oficio con su documento en un paso, ver el estado del texto en el oficio, buscar desde Correspondencia y quitar el grupo «Documentos».
+- **Implementado (sustituye las rutas y pantallas de la sesión anterior):**
+  - API: `GET /api/correspondencia?texto=` incluye el texto validado y devuelve `coincidencia`. Se eliminó `/api/busqueda-documental`. Las búsquedas que incluyen documentos se auditan como `BUSQUEDA_DOCUMENTAL`, sin el texto buscado. Sin cambios en la base de datos ni en la matriz de permisos.
+  - Web: documento opcional y casilla de extracción en «Registrar oficio», reiterativas y «Adjuntar documento»; estado y acciones del texto en cada adjunto; «Textos por revisar (N)» en la lista; rutas `/correspondencia/textos` y `/textos/:id`. Se eliminaron las pantallas `/documentos-ocr` y `/busqueda-documental`.
+  - Si el oficio se guarda pero falla su documento, se abre el oficio con el motivo, para no registrarlo dos veces.
+- **RF/CU:** RF-24 a RF-27 (parcial); CU-05, CU-06, CU-08, CU-24, CU-25 y CU-26.
+- **Validaciones:**
+  - API: `./mvnw -B verify`, 274 pruebas en verde. Servicio OCR: sin cambios, no se repitieron sus pruebas.
+  - Web: `lint`, `format:check`, `typecheck`, `npx vitest run --maxWorkers=2` (109 pruebas) y `build`, en verde.
+  - CA-16 en Chrome sin interfaz, como Director, con datos ficticios y en un entorno desechable ya eliminado: 14 comprobaciones correctas, con revisión de las capturas a 1366 y 420 px. Cubren registrar con escaneo, seguir el estado, validar, buscar antes y después de validar, extraer de un adjunto anterior, teclado y foco. El original conservó su SHA-256.
+  - Defecto corregido: la ayuda del campo «Texto» desalineaba la fila de filtros.
+- **No verificado:** tomar la foto con un celular real; CI (sin commit ni push); Coordinación y Secretaría en el navegador; documentos reales; lector de pantalla.
+- **Estado de salida:** Incremento 6 `En progreso`; no apto para producción. Incremento 3 `Pausado` y sin tocar.
+
+### Sesión 2026-12-11 — Incremento 6: OCR y búsqueda documental (primer recorrido)
+
+- **Aporte del usuario:** alcance y límites del incremento, y la decisión de crear ahora el servicio Python de OCR (ADR-015). No existía un procesador aprobado en el repositorio.
+- **Implementado:**
+  - `apps/ocr`: servicio local con Python 3.13, FastAPI y Tesseract 5.5 en español; perfil `ocr` de `compose.yaml` y trabajo propio en la CI.
+  - V17 (solo añade tablas y la extensión `unaccent`): procesamientos, versiones del texto, segmentos con confianza y texto validado indexado. Texto de solo inserción, impuesto por la base.
+  - API `/api/ocr` y `/api/busqueda-documental`; permisos `PROCESAR_OCR`, `REVISAR_OCR` y `BUSCAR_DOCUMENTOS` (provisionales); siete acciones de auditoría, sin contenido del documento ni texto buscado.
+  - Web: `/documentos-ocr`, `/documentos-ocr/:id` y `/busqueda-documental`, en el grupo «Documentos».
+- **Cambio en un componente común:** `Cajon` devuelve el foco al control que lo abrió. Antes el foco se perdía al cerrar cualquier panel lateral del sistema. No cambia el comportamiento de ningún módulo.
+- **RF/CU:** RF-24 (reutiliza los adjuntos), RF-25, RF-26 y RF-27 (parcial); CU-24, CU-25 y CU-26. RF-28 y CU-27 **bloqueados**, sin código.
+- **Validaciones:**
+  - API: `./mvnw -B verify`, 274 pruebas en verde. Nuevas: `OcrTests`, `OcrDeshabilitadoTests` y `MotorOcrHttpTests` (23 en total).
+  - Servicio OCR: `python -m pytest -q` dentro de la imagen, 17 pruebas en verde, incluidas las que usan Tesseract real.
+  - Web: `npm run lint`, `format:check`, `typecheck`, `npx vitest run --maxWorkers=2` (103 pruebas) y `npm run build`, en verde. En una ejecución anterior sin límite de procesos, una prueba de `VistaMalla` falló una vez, después de 6,4 s; pasó sola y al repetir la serie completa.
+  - CA-16 en Chrome sin interfaz, como Director, con datos ficticios en un entorno desechable ya eliminado (PostgreSQL, API y OCR propios): 27 comprobaciones correctas a 1366 y 420 px. Cubren los estados vacío, procesando, pendiente, fallido y validado, la corrección, la confirmación, la búsqueda, el foco y el teclado. El único error de consola fue el 401 esperado al cargar sin sesión. Los tres originales conservaron su SHA-256.
+  - Defectos encontrados en el navegador y corregidos: el aviso de cambios impedía abrir la revisión tras pedir el OCR (con prueba de regresión); foco perdido al cerrar el panel (con prueba de regresión); tabla de confianza sin rótulos a 420 px; indicador de carga deformado; razón del CSV pegada al tamaño; aviso de «sin líneas» mientras se procesaba; campo de búsqueda estrecho.
+- **No verificado:** CI (sin commit ni push); visor de PDF y descarga de TIFF en el navegador; documentos reales o manuscritos; lector de pantalla; V17 sobre la base de desarrollo (se aplicará al arrancar la API). Coordinación y Secretaría se comprobaron con pruebas de API, no en el navegador.
+- **Contraste con la reunión del 7-dic-2026 (a pedido del usuario):** solo documentación, sin cambios de código. Aclara el primer informe candidato del CPD (carga horaria) y respalda los permisos actuales; el importador sigue bloqueado. Detalle en el [registro de decisiones](../decisions/DECISION_REGISTER.md), §Contraste del Incremento 6.
+- **Estado de salida:** Incremento 6 `En progreso`; no apto para producción. Incremento 3 `Pausado` y sin tocar.
 
 ### Sesión 2026-12-11 — cierre del Incremento 5
 

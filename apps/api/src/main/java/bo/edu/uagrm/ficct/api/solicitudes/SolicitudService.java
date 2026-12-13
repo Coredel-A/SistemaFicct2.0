@@ -35,11 +35,11 @@ import org.springframework.transaction.annotation.Transactional;
  * Solicitudes estudiantiles registradas por el personal interno (FEAT-SOL-001; RF-09, RF-10, RF-11
  * parcial, RF-24; CU-09, CU-12, CU-13 parcial, CU-34).
  *
- * <p>Sin decisiones pendientes codificadas: no hay estados manuales ni transiciones (DEC-T-005), no
- * se registran determinaciones (autoridad que resuelve pendiente, DEC-F-016), no se validan
- * requisitos obligatorios ni elegibilidad (DEC-F-006, DEC-F-008) y no hay plazos. El historial y
- * los datos de la solicitud son de solo inserción. Derivaciones y respuestas externas se guardan
- * como eventos de otra unidad, con su resultado tal como fue comunicado (DEC-F-007).
+ * <p>Solo se recibe mientras la temporada del trámite está abierta (DEC-F-020). La situación se
+ * deduce de los hechos registrados (DEC-T-005) y los requisitos solo generan avisos. Derivaciones y
+ * respuestas externas se guardan como eventos de otra unidad, con su resultado tal como fue
+ * comunicado (DEC-F-007). Lo que resuelven las autoridades, las correcciones y la anulación están
+ * en {@link ResolucionService}.
  */
 @Service
 public class SolicitudService {
@@ -86,8 +86,7 @@ public class SolicitudService {
 
   /**
    * Registra una versión nueva del catálogo de requisitos (no modifica las anteriores ni las
-   * solicitudes ya registradas). No se admite en tipos no habilitados: para la exención CUP/PSA los
-   * requisitos no están confirmados (DEC-F-008).
+   * solicitudes ya registradas).
    */
   @PreAuthorize(ADMINISTRAR_CATALOGO)
   @Transactional
@@ -126,17 +125,21 @@ public class SolicitudService {
   @PreAuthorize(CONSULTAR)
   @Transactional(readOnly = true)
   public Pagina<Resumen> buscar(Filtro filtro) {
-    if (filtro.pagina() < 0 || filtro.tamano() < 1 || filtro.tamano() > TAMANO_PAGINA_MAXIMO) {
-      throw ErrorOperacion.datosInvalidos(
-          "PAGINACION_INVALIDA", "La página debe ser 0 o mayor y el tamaño entre 1 y 100.");
-    }
+    exigirPaginacion(filtro.pagina(), filtro.tamano());
     return repositorio.buscar(
         new Filtro(
             texto(filtro.tipoTramite()),
             texto(filtro.periodo()),
             texto(filtro.texto()),
+            filtro.situacion(),
             filtro.pagina(),
             filtro.tamano()));
+  }
+
+  @PreAuthorize(CONSULTAR)
+  @Transactional(readOnly = true)
+  public List<String> periodos() {
+    return repositorio.periodos();
   }
 
   @PreAuthorize(CONSULTAR)
@@ -146,9 +149,10 @@ public class SolicitudService {
   }
 
   /**
-   * Registra una solicitud recibida. Guarda la versión del catálogo aplicable a la fecha de
-   * recepción y, en casos especiales, el límite de materias vigente al registrar. Superar ese
-   * límite solo se señala como advertencia: la solicitud se recibe igual (DEC-F-016).
+   * Registra una solicitud recibida en una temporada abierta. Guarda la versión del catálogo
+   * aplicable a la fecha de recepción y, en casos especiales, el límite de materias vigente al
+   * registrar. Superar ese límite solo se señala como advertencia: la solicitud se recibe igual
+   * (DEC-F-016).
    */
   @PreAuthorize(REGISTRAR)
   @Transactional
@@ -159,18 +163,9 @@ public class SolicitudService {
       throw ErrorOperacion.datosInvalidos(
           "FECHA_FUTURA", "La fecha de recepción no puede ser posterior a hoy.");
     }
-    List<MateriaSolicitada> materias =
-        s.materias() == null
-            ? List.of()
-            : s.materias().stream()
-                .map(m -> new MateriaSolicitada(m.materia().strip(), texto(m.grupo())))
-                .toList();
-    if (!tipo.casoEspecial() && (s.ppa() != null || !materias.isEmpty())) {
-      // El PPA y el límite de materias se manejan solo en casos especiales (DEC-F-003).
-      throw ErrorOperacion.datosInvalidos(
-          "DATOS_SOLO_CASO_ESPECIAL",
-          "El PPA y las materias solicitadas solo se registran en casos especiales académicos.");
-    }
+    List<MateriaSolicitada> materias = materias(s.materias());
+    exigirDatosDelTramite(tipo, texto(s.procedencia()) != null, materias);
+    ensamblador.exigirTemporadaAbierta(tipo, s.periodo().strip(), s.fechaRecepcion());
     Long limiteId = null;
     if (tipo.casoEspecial()) {
       limiteId = repositorio.limiteVigente(hoy()).map(ValorLimite::id).orElse(null);
@@ -188,6 +183,7 @@ public class SolicitudService {
                 texto(s.descripcion()),
                 versionId,
                 s.ppa(),
+                texto(s.procedencia()),
                 limiteId),
             ahora,
             actor.id());
@@ -244,8 +240,8 @@ public class SolicitudService {
   public Detalle registrarDerivacion(
       long id, SolicitudDerivacion s, UsuarioAutenticado actor, String ip) {
     bloquear(id);
-    exigirNoFutura(s.fechaDerivacion());
-    validarEvidencia(id, s.adjuntoEvidenciaId(), s.correspondenciaId(), "EMITIDA");
+    ensamblador.exigirNoFutura(s.fechaDerivacion());
+    ensamblador.validarEvidencia(id, s.adjuntoEvidenciaId(), s.correspondenciaId(), "EMITIDA");
     long actuacionId =
         repositorio.insertarActuacion(
             new NuevaActuacion(
@@ -279,7 +275,7 @@ public class SolicitudService {
   public Detalle registrarRespuestaExterna(
       long id, SolicitudRespuestaExterna s, UsuarioAutenticado actor, String ip) {
     bloquear(id);
-    exigirNoFutura(s.fechaRespuesta());
+    ensamblador.exigirNoFutura(s.fechaRespuesta());
     if (s.derivacionId() != null
         && repositorio
             .tipoActuacion(s.derivacionId(), id)
@@ -288,7 +284,7 @@ public class SolicitudService {
       throw ErrorOperacion.datosInvalidos(
           "DERIVACION_NO_VALIDA", "La derivación indicada no pertenece a esta solicitud.");
     }
-    validarEvidencia(id, s.adjuntoEvidenciaId(), s.correspondenciaId(), "RECIBIDA");
+    ensamblador.validarEvidencia(id, s.adjuntoEvidenciaId(), s.correspondenciaId(), "RECIBIDA");
     long actuacionId =
         repositorio.insertarActuacion(
             new NuevaActuacion(
@@ -315,53 +311,48 @@ public class SolicitudService {
 
   // ---------- apoyo ----------
 
+  static void exigirPaginacion(int pagina, int tamano) {
+    if (pagina < 0 || tamano < 1 || tamano > TAMANO_PAGINA_MAXIMO) {
+      throw ErrorOperacion.datosInvalidos(
+          "PAGINACION_INVALIDA", "La página debe ser 0 o mayor y el tamaño entre 1 y 100.");
+    }
+  }
+
   private void bloquear(long id) {
-    if (!repositorio.bloquear(id)) {
-      throw noEncontrada(id);
-    }
+    ensamblador.bloquearVigente(id);
   }
 
-  private void validarEvidencia(
-      long solicitudId, Long adjuntoId, Long correspondenciaId, String tipoCorrespondencia) {
-    if (adjuntoId != null && !repositorio.adjuntoPertenece(adjuntoId, solicitudId)) {
-      throw ErrorOperacion.datosInvalidos(
-          "EVIDENCIA_NO_VALIDA",
-          "El adjunto indicado como evidencia no pertenece a esta solicitud.");
-    }
-    if (correspondenciaId != null) {
-      String tipo =
-          repositorio
-              .tipoCorrespondencia(correspondenciaId)
-              .orElseThrow(() ->
-                  ErrorOperacion.datosInvalidos(
-                      "EVIDENCIA_NO_VALIDA",
-                      "No existe el registro de correspondencia " + correspondenciaId + "."));
-      if (!tipo.equals(tipoCorrespondencia)) {
-        throw ErrorOperacion.datosInvalidos(
-            "EVIDENCIA_NO_VALIDA",
-            "RECIBIDA".equals(tipoCorrespondencia)
-                ? "La evidencia de una respuesta externa debe ser correspondencia recibida."
-                : "La evidencia de una derivación debe ser correspondencia emitida.");
-      }
-    }
+  static List<MateriaSolicitada> materias(List<MateriaSolicitada> materias) {
+    return materias == null
+        ? List.of()
+        : materias.stream()
+            .map(m -> new MateriaSolicitada(m.materia().strip(), texto(m.grupo())))
+            .toList();
   }
 
-  private void exigirNoFutura(LocalDate fecha) {
-    if (fecha.isAfter(hoy())) {
+  /** Cada trámite admite solo los datos que se usan para analizarlo. */
+  static void exigirDatosDelTramite(
+      TipoTramite tipo, boolean procedencia, List<MateriaSolicitada> materias) {
+    String sobra =
+        procedencia && !tipo.pideProcedencia()
+            ? "La procedencia"
+            : !materias.isEmpty() && !tipo.casoEspecial() ? "La lista de materias" : null;
+    if (sobra != null) {
       throw ErrorOperacion.datosInvalidos(
-          "FECHA_FUTURA", "La fecha del evento no puede ser posterior a hoy.");
+          "DATO_NO_CORRESPONDE", sobra + " no se registra en «" + tipo.nombre() + "».");
     }
   }
 
   private TipoTramite tipo(String codigo) {
-    return repositorio
-        .tipoTramite(codigo)
-        .orElseThrow(() ->
-            ErrorOperacion.noEncontrado(
-                "TIPO_TRAMITE_NO_ENCONTRADO", "No existe el tipo de trámite " + codigo + "."));
+    return repositorio.tipoTramite(codigo).orElseThrow(() -> tipoNoEncontrado(codigo));
   }
 
-  private static void exigirHabilitado(TipoTramite tipo) {
+  static ErrorOperacion tipoNoEncontrado(String codigo) {
+    return ErrorOperacion.noEncontrado(
+        "TIPO_TRAMITE_NO_ENCONTRADO", "No existe el tipo de trámite " + codigo + ".");
+  }
+
+  static void exigirHabilitado(TipoTramite tipo) {
     if (!tipo.habilitado()) {
       throw ErrorOperacion.conflicto(
           "TIPO_TRAMITE_NO_HABILITADO",

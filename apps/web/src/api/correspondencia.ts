@@ -26,7 +26,19 @@ export interface ResumenCorrespondencia {
   responsable: Persona | null;
   /** Campos mínimos provisionales sin valor (registros anteriores a la base del 2026-12-08). */
   camposMinimosFaltantes: string[];
+  /** Documento donde aparece lo buscado (solo texto validado); nulo si coincidió por sus datos. */
+  coincidencia?: Coincidencia | null;
 }
+
+export interface Coincidencia {
+  procesamientoId: number;
+  documento: string;
+  /** Fragmento con las coincidencias entre ⟦ y ⟧. */
+  fragmento: string;
+}
+
+export const INICIO_COINCIDENCIA = '⟦';
+export const FIN_COINCIDENCIA = '⟧';
 
 export interface Adjunto {
   id: number;

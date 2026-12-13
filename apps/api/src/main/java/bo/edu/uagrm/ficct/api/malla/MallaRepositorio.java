@@ -124,12 +124,15 @@ public class MallaRepositorio {
       String nombre,
       Integer semestre,
       boolean electiva,
-      String grupoElectivo) {
+      String grupoElectivo,
+      String area,
+      String mencion) {
     return jdbc.queryForObject(
         """
         INSERT INTO malla_materia (version_id, orden, sigla, nombre, semestre, electiva,
-          grupo_electivo)
-        VALUES (:version, :orden, :sigla, :nombre, :semestre, :electiva, :grupoElectivo)
+          grupo_electivo, area, mencion)
+        VALUES (:version, :orden, :sigla, :nombre, :semestre, :electiva, :grupoElectivo, :area,
+          :mencion)
         RETURNING id
         """,
         new MapSqlParameterSource()
@@ -139,7 +142,9 @@ public class MallaRepositorio {
             .addValue("nombre", nombre)
             .addValue("semestre", semestre)
             .addValue("electiva", electiva)
-            .addValue("grupoElectivo", grupoElectivo),
+            .addValue("grupoElectivo", grupoElectivo)
+            .addValue("area", area)
+            .addValue("mencion", mencion),
         Long.class);
   }
 
@@ -236,7 +241,9 @@ public class MallaRepositorio {
                 rs.getString("nombre"),
                 rs.getObject("semestre", Integer.class),
                 rs.getBoolean("electiva"),
-                rs.getString("grupo_electivo")));
+                rs.getString("grupo_electivo"),
+                rs.getString("area"),
+                rs.getString("mencion")));
   }
 
   List<Relacion> relaciones(long versionId) {

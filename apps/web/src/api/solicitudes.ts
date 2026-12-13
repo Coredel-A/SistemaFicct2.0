@@ -1,7 +1,9 @@
 import { solicitar } from './cliente.ts';
 import { sinVacios } from './correspondencia.ts';
+import type { Pagina } from './paginacion.ts';
+import { multipart, type DocumentoPdf } from './planificacion.ts';
 
-/** Contratos de /api/solicitudes, /api/tramites y /api/casos-especiales (Incremento 3). */
+/** Contratos de /api/temporadas, /api/solicitudes y /api/tramites (Incremento 3). */
 
 export interface Persona {
   id: number;
@@ -14,6 +16,10 @@ export interface TipoTramite {
   casoEspecial: boolean;
   habilitado: boolean;
   nota: string | null;
+  /** Se registra el lugar de procedencia. */
+  pideProcedencia: boolean;
+  /** Unidad a la que suele derivarse. */
+  unidadSugerida: string | null;
 }
 
 export type OrigenRequisito = 'BASE' | 'LOCAL';
@@ -26,8 +32,48 @@ export interface VersionRequisitos {
   vigenteDesde: string;
   observacion: string | null;
   registradoEn: string;
+  /** Nulo en las listas iniciales. */
+  registradoPor: Persona | null;
+  requisitos: Requisito[];
+}
+
+export interface Requisito {
+  id: number;
+  orden: number;
+  descripcion: string;
+  origen: OrigenRequisito;
+}
+
+export type SituacionRequisito = 'CUMPLE' | 'FALTA' | 'NO_APLICA';
+
+export interface VerificacionRequisito {
+  requisitoId: number;
+  situacion: SituacionRequisito;
+}
+
+/** Se deduce del último hecho registrado; no se edita. */
+export type SituacionSolicitud =
+  'RECIBIDA' | 'EN_REVISION' | 'OBSERVADA' | 'APROBADA' | 'RECHAZADA' | 'FINALIZADA' | 'ANULADA';
+
+export type ResultadoDeterminacion = 'APROBADA' | 'RECHAZADA' | 'OBSERVADA';
+export type Autoridad = 'DIRECTOR' | 'DECANO' | 'VICEDECANO';
+
+export interface Determinacion {
+  id: number;
+  /** Entrada del historial que la registró. */
+  actuacionId: number;
+  resultado: ResultadoDeterminacion;
+  fecha: string;
+  autoridades: Autoridad[];
+  motivo: string | null;
+  registradoEn: string;
   registradoPor: Persona;
-  requisitos: { orden: number; descripcion: string; origen: OrigenRequisito }[];
+}
+
+export interface RecepcionAplicable {
+  desde: string;
+  hasta: string;
+  fueraDeFecha: boolean;
 }
 
 export interface MateriaSolicitada {
@@ -67,7 +113,13 @@ export interface ActuacionSolicitud {
     | 'ACTUACION'
     | 'DOCUMENTO_AGREGADO'
     | 'DERIVACION_EXTERNA'
-    | 'RESPUESTA_EXTERNA';
+    | 'RESPUESTA_EXTERNA'
+    | 'REQUISITOS_REVISADOS'
+    | 'EN_REVISION'
+    | 'DETERMINACION'
+    | 'FINALIZACION'
+    | 'CORRECCION'
+    | 'ANULACION';
   tipoEtiqueta: string;
   ambito: 'INTERNO' | 'EXTERNO';
   fechaEvento: string | null;
@@ -79,6 +131,7 @@ export interface ActuacionSolicitud {
   correspondenciaId: number | null;
   registradoEn: string;
   registradoPor: Persona;
+  cambios: { etiqueta: string; valorAnterior: string | null; valorNuevo: string | null }[];
 }
 
 export interface DetalleSolicitud {
@@ -90,11 +143,21 @@ export interface DetalleSolicitud {
   fechaRecepcion: string;
   descripcion: string | null;
   ppa: number | null;
+  procedencia: string | null;
   materias: MateriaSolicitada[];
   limiteMaterias: LimiteAplicado | null;
   requisitos: VersionRequisitos | null;
+  verificaciones: VerificacionRequisito[];
   creadoEn: string;
   creadoPor: Persona;
+  version: number;
+  situacion: SituacionSolicitud;
+  /** De la más reciente a la más antigua; vale la primera. */
+  determinaciones: Determinacion[];
+  recepcion: RecepcionAplicable | null;
+  /** Temporada en que se recibió; nulo en registros anteriores a las temporadas. */
+  temporadaId: number | null;
+  anulacion: { anuladaEn: string; anuladaPor: Persona; motivo: string } | null;
   indicadores: Indicadores;
   adjuntos: AdjuntoSolicitud[];
   historial: ActuacionSolicitud[];
@@ -110,14 +173,9 @@ export interface ResumenSolicitud {
   fechaRecepcion: string;
   creadoEn: string;
   adjuntos: number;
+  situacion: SituacionSolicitud;
+  requisitosFaltantes: number;
   indicadores: Indicadores;
-}
-
-export interface Pagina<T> {
-  elementos: T[];
-  pagina: number;
-  tamano: number;
-  total: number;
 }
 
 export interface NuevaSolicitud {
@@ -128,8 +186,14 @@ export interface NuevaSolicitud {
   fechaRecepcion: string;
   descripcion: string;
   ppa?: number;
+  procedencia?: string;
   materias?: { materia: string; grupo?: string }[];
 }
+
+export type CorreccionSolicitud = Omit<NuevaSolicitud, 'tipoTramite'> & {
+  version: number;
+  motivo: string;
+};
 
 export interface ValorLimite {
   id: number;
@@ -146,57 +210,76 @@ export interface LimiteMaterias {
   historial: ValorLimite[];
 }
 
-export interface CupoReferencia {
+export type EstadoTemporada = 'ABIERTA' | 'PROXIMA' | 'CERRADA';
+export type ClaseFechas = 'APERTURA' | 'AMPLIACION' | 'CORRECCION';
+
+/** Periodo en que se reciben los documentos de un trámite. */
+export interface Temporada {
   id: number;
+  tipoTramite: TipoTramite;
   periodo: string;
-  materia: string;
-  grupo: string | null;
-  cuposDisponibles: number;
-  origen: string;
+  /** Se deduce de las fechas vigentes y del día de hoy. */
+  estado: EstadoTemporada;
+  desde: string;
+  hasta: string;
+  /** Sin contar las anuladas. */
+  solicitudes: {
+    total: number;
+    recibidas: number;
+    enRevision: number;
+    observadas: number;
+    aprobadas: number;
+    rechazadas: number;
+    finalizadas: number;
+  };
+}
+
+export interface FechasTemporada {
+  id: number;
+  clase: ClaseFechas;
+  desde: string;
+  hasta: string;
+  /** Documento que autoriza las fechas, si se adjuntó. */
+  archivo: DocumentoPdf | null;
+  /** Los tres siguientes solo figuran en registros anteriores: ya no se piden. */
+  documento: string | null;
+  autoridad: string | null;
   observacion: string | null;
   registradoEn: string;
   registradoPor: Persona;
 }
 
-export interface CuposPeriodo {
-  periodo: string;
-  vigentes: CupoReferencia[];
-  historial: CupoReferencia[];
+export interface DetalleTemporada {
+  temporada: Temporada;
+  /** De la más reciente a la más antigua; vale la primera. */
+  fechas: FechasTemporada[];
 }
 
-export type OrdenComparacion = 'PPA_DESCENDENTE' | 'PPA_ASCENDENTE' | 'FECHA_RECEPCION';
-
-export interface FilaComparacion {
-  posicion: number;
+export interface FilaTemporada {
   solicitudId: number;
   estudianteNombre: string;
   estudianteRegistro: string | null;
   ppa: number | null;
-  empatePpa: boolean;
   fechaRecepcion: string;
   materias: MateriaSolicitada[];
-  limiteMaterias: LimiteAplicado | null;
-  indicadores: Indicadores;
+  /** Pide más materias que el límite provisional; solo es un aviso. */
+  superaLimite: boolean;
+  documentos: number;
+  requisitosFaltantes: number;
+  requisitosSinVerificar: number;
+  situacion: SituacionSolicitud;
 }
 
-export interface MateriaComparacion {
-  materia: string;
-  grupo: string | null;
-  solicitudes: number;
-  cuposDisponibles: number | null;
-  origenCupos: string | null;
-  cuposRegistradosEn: string | null;
-}
+export type DocumentoReconocido = 'CARTA' | 'BOLETA' | 'MALLA' | 'HISTORICO' | 'CARNET' | 'OTRO';
 
-export interface Comparacion {
-  periodo: string;
-  orden: OrdenComparacion;
-  aviso: string;
-  limiteVigente: ValorLimite | null;
-  totalSolicitudes: number;
-  solicitudesSinPpa: number;
-  solicitudes: FilaComparacion[];
-  materias: MateriaComparacion[];
+/** Lo que el OCR pudo leer: sugerencias para el formulario, sin guardar nada. */
+export interface LecturaDocumento {
+  documento: DocumentoReconocido;
+  estudianteNombre: string | null;
+  estudianteRegistro: string | null;
+  ppa: number | null;
+  descripcion: string | null;
+  materias: MateriaSolicitada[];
 }
 
 function consulta(parametros: Record<string, string | number | undefined>): string {
@@ -220,9 +303,15 @@ export function buscarSolicitudes(filtro: {
   tipoTramite?: string;
   periodo?: string;
   texto?: string;
+  situacion?: string;
   pagina?: number;
 }): Promise<Pagina<ResumenSolicitud>> {
   return solicitar<Pagina<ResumenSolicitud>>(`/api/solicitudes${consulta(filtro)}`);
+}
+
+/** Periodos ya usados en el módulo, del más reciente al más antiguo. */
+export function periodosUsados(): Promise<string[]> {
+  return solicitar<string[]>('/api/solicitudes/periodos');
 }
 
 export function detalleSolicitud(id: number): Promise<DetalleSolicitud> {
@@ -250,7 +339,12 @@ export function registrarNota(
 
 export function registrarDerivacion(
   id: number,
-  datos: { unidadDestino: string; fechaDerivacion: string; descripcion: string },
+  datos: {
+    unidadDestino: string;
+    fechaDerivacion: string;
+    descripcion: string;
+    adjuntoEvidenciaId?: number;
+  },
 ): Promise<DetalleSolicitud> {
   return solicitar<DetalleSolicitud>(`/api/solicitudes/${id}/derivaciones`, {
     metodo: 'POST',
@@ -266,11 +360,60 @@ export function registrarRespuestaExterna(
     resultadoComunicado: string;
     descripcion: string;
     derivacionId?: number;
+    adjuntoEvidenciaId?: number;
   },
 ): Promise<DetalleSolicitud> {
   return solicitar<DetalleSolicitud>(`/api/solicitudes/${id}/respuestas-externas`, {
     metodo: 'POST',
     cuerpo: sinVacios(datos),
+  });
+}
+
+export function verificarRequisitos(
+  id: number,
+  requisitos: VerificacionRequisito[],
+  observacion: string,
+): Promise<DetalleSolicitud> {
+  return solicitar<DetalleSolicitud>(`/api/solicitudes/${id}/requisitos`, {
+    metodo: 'POST',
+    cuerpo: sinVacios({ requisitos, observacion }),
+  });
+}
+
+export function registrarDeterminacion(
+  id: number,
+  datos: {
+    resultado: ResultadoDeterminacion;
+    fecha: string;
+    autoridades: Autoridad[];
+    motivo: string;
+    adjuntoEvidenciaId?: number;
+  },
+): Promise<DetalleSolicitud> {
+  return solicitar<DetalleSolicitud>(`/api/solicitudes/${id}/determinaciones`, {
+    metodo: 'POST',
+    cuerpo: sinVacios(datos),
+  });
+}
+
+export function corregirSolicitud(
+  id: number,
+  datos: CorreccionSolicitud,
+): Promise<DetalleSolicitud> {
+  return solicitar<DetalleSolicitud>(`/api/solicitudes/${id}/correcciones`, {
+    metodo: 'POST',
+    cuerpo: sinVacios(datos),
+  });
+}
+
+export function anularSolicitud(
+  id: number,
+  version: number,
+  motivo: string,
+): Promise<DetalleSolicitud> {
+  return solicitar<DetalleSolicitud>(`/api/solicitudes/${id}/anulacion`, {
+    metodo: 'POST',
+    cuerpo: { version, motivo },
   });
 }
 
@@ -303,24 +446,110 @@ export function cambiarLimiteMaterias(datos: {
   });
 }
 
-export function cuposPeriodo(periodo: string): Promise<CuposPeriodo> {
-  return solicitar<CuposPeriodo>(`/api/casos-especiales/cupos${consulta({ periodo })}`);
-}
-
-export function registrarCupo(datos: {
-  periodo: string;
-  materia: string;
-  grupo: string;
-  cuposDisponibles: number;
-  origen: string;
-  observacion: string;
-}): Promise<CuposPeriodo> {
-  return solicitar<CuposPeriodo>('/api/casos-especiales/cupos', {
+export function registrarVersionRequisitos(
+  tipo: string,
+  datos: {
+    fuente: string;
+    vigenteDesde: string;
+    observacion: string;
+    requisitos: { descripcion: string; origen: OrigenRequisito }[];
+  },
+): Promise<VersionRequisitos> {
+  return solicitar<VersionRequisitos>(`/api/tramites/${encodeURIComponent(tipo)}/requisitos`, {
     metodo: 'POST',
     cuerpo: sinVacios(datos),
   });
 }
 
-export function compararCasos(periodo: string, orden: OrdenComparacion): Promise<Comparacion> {
-  return solicitar<Comparacion>(`/api/casos-especiales/comparacion${consulta({ periodo, orden })}`);
+export function listarTemporadas(filtro: {
+  tipoTramite?: string;
+  estado?: string;
+  pagina?: number;
+}): Promise<Pagina<Temporada>> {
+  return solicitar<Pagina<Temporada>>(`/api/temporadas${consulta(filtro)}`);
+}
+
+export function detalleTemporada(id: number): Promise<DetalleTemporada> {
+  return solicitar<DetalleTemporada>(`/api/temporadas/${id}`);
+}
+
+export interface DatosTemporada {
+  tipoTramite: string;
+  periodo: string;
+  desde: string;
+  hasta: string;
+}
+
+/** `documento`: PDF que autoriza las fechas, opcional. */
+export function crearTemporada(datos: DatosTemporada, documento?: File): Promise<DetalleTemporada> {
+  return solicitar<DetalleTemporada>('/api/temporadas', {
+    metodo: 'POST',
+    cuerpo: multipart(sinVacios(datos), documento),
+  });
+}
+
+export interface DatosFechas {
+  clase: ClaseFechas;
+  desde: string;
+  hasta: string;
+}
+
+/** Ruta de descarga del documento que autoriza unas fechas (la API audita la descarga). */
+export const rutaDocumentoTemporada = (temporadaId: number, documentoId: number) =>
+  `/api/temporadas/${temporadaId}/documentos/${documentoId}`;
+
+export function cambiarFechas(
+  id: number,
+  datos: DatosFechas,
+  documento?: File,
+): Promise<DetalleTemporada> {
+  return solicitar<DetalleTemporada>(`/api/temporadas/${id}/fechas`, {
+    metodo: 'POST',
+    cuerpo: multipart(sinVacios(datos), documento),
+  });
+}
+
+export function solicitudesDeTemporada(
+  id: number,
+  filtro: {
+    texto?: string;
+    situacion?: string;
+    requisitos?: string;
+    orden?: string;
+    pagina?: number;
+  },
+): Promise<Pagina<FilaTemporada>> {
+  return solicitar<Pagina<FilaTemporada>>(`/api/temporadas/${id}/solicitudes${consulta(filtro)}`);
+}
+
+/** Pasa a revisión todas las solicitudes recibidas de la temporada. */
+export function revisarTemporada(id: number): Promise<DetalleTemporada> {
+  return solicitar<DetalleTemporada>(`/api/temporadas/${id}/revision`, {
+    metodo: 'POST',
+    cuerpo: {},
+  });
+}
+
+export function iniciarRevision(id: number): Promise<DetalleSolicitud> {
+  return solicitar<DetalleSolicitud>(`/api/solicitudes/${id}/revision`, {
+    metodo: 'POST',
+    cuerpo: {},
+  });
+}
+
+export function finalizarSolicitud(id: number, descripcion: string): Promise<DetalleSolicitud> {
+  return solicitar<DetalleSolicitud>(`/api/solicitudes/${id}/finalizacion`, {
+    metodo: 'POST',
+    cuerpo: sinVacios({ descripcion }),
+  });
+}
+
+/** Lee un documento todavía no guardado. */
+export function leerDocumento(archivo: File): Promise<LecturaDocumento> {
+  const formulario = new FormData();
+  formulario.append('archivo', archivo);
+  return solicitar<LecturaDocumento>('/api/solicitudes/lectura', {
+    metodo: 'POST',
+    cuerpo: formulario,
+  });
 }

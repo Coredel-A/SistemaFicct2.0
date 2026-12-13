@@ -6,15 +6,23 @@ import bo.edu.uagrm.ficct.api.auditoria.RegistroAuditoria;
 import bo.edu.uagrm.ficct.api.auditoria.ResultadoAuditoria;
 import bo.edu.uagrm.ficct.api.planificacion.DocumentosPlanificacion;
 import bo.edu.uagrm.ficct.api.planificacion.DocumentosPlanificacion.ArchivoValidado;
-import bo.edu.uagrm.ficct.api.planificacion.PlanificacionDtos.Documento;
 import bo.edu.uagrm.ficct.api.poa.PoaDtos.Actividad;
+import bo.edu.uagrm.ficct.api.poa.PoaDtos.ActividadGestion;
+import bo.edu.uagrm.ficct.api.poa.PoaDtos.ActividadHistorica;
 import bo.edu.uagrm.ficct.api.poa.PoaDtos.Avance;
 import bo.edu.uagrm.ficct.api.poa.PoaDtos.DetalleGestion;
+import bo.edu.uagrm.ficct.api.poa.PoaDtos.MontoGestion;
 import bo.edu.uagrm.ficct.api.poa.PoaDtos.NuevaActividad;
 import bo.edu.uagrm.ficct.api.poa.PoaDtos.NuevaGestion;
+import bo.edu.uagrm.ficct.api.poa.PoaDtos.NuevaPartida;
 import bo.edu.uagrm.ficct.api.poa.PoaDtos.NuevoAvance;
+import bo.edu.uagrm.ficct.api.poa.PoaDtos.PartidaHistorica;
+import bo.edu.uagrm.ficct.api.poa.PoaDtos.ReportePoa;
 import bo.edu.uagrm.ficct.api.poa.PoaDtos.ResumenGestion;
+import bo.edu.uagrm.ficct.api.poa.PoaDtos.TipoDocumento;
 import bo.edu.uagrm.ficct.api.poa.PoaRepositorio.FilaAvance;
+import bo.edu.uagrm.ficct.api.poa.PoaRepositorio.FilaHistorica;
+import bo.edu.uagrm.ficct.api.poa.PoaRepositorio.FilaPartida;
 import bo.edu.uagrm.ficct.api.poa.PoaRepositorio.GestionCompleta;
 import bo.edu.uagrm.ficct.api.seguridad.MatrizPermisos;
 import bo.edu.uagrm.ficct.api.seguridad.Permiso;
@@ -23,6 +31,7 @@ import bo.edu.uagrm.ficct.api.web.ErrorOperacion;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,10 +42,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * POA por gestión (Incremento 5, MOD-11; RF-22, CU-22). Dirección carga el POA firmado con su PDF y
- * registra el avance de cada actividad. Montos, presupuestos y el PDF solo los ve el Director
- * (Validación del Incremento 5): para los demás perfiles la API los devuelve vacíos. El sistema no
- * calcula ni reemplaza la contabilidad.
+ * POA por gestión (Incremento 5, MOD-11; RF-22, CU-22). Otra unidad elabora el POA; Dirección lo
+ * guarda firmado, en digital o ambos, y puede registrar el avance de cada actividad. Montos,
+ * presupuestos y el PDF solo los ve el Director (Validación del Incremento 5): para los demás
+ * perfiles la API los devuelve vacíos. El sistema no calcula ni reemplaza la contabilidad.
  */
 @Service
 public class PoaService {
@@ -46,8 +55,8 @@ public class PoaService {
   static final String VER_MONTOS = "hasAuthority('PERM_VER_MONTOS_POA')";
 
   static final String AVISO =
-      "Datos cargados a mano desde el POA firmado. El sistema no calcula ni reemplaza la"
-          + " elaboración contable.";
+      "Datos tomados del documento del POA. El sistema no calcula ni reemplaza la elaboración"
+          + " contable.";
 
   private final PoaRepositorio repositorio;
   private final DocumentosPlanificacion documentos;
@@ -76,6 +85,45 @@ public class PoaService {
     return repositorio.gestiones().stream().map(g -> ocultar(g.resumen(), montos)).toList();
   }
 
+  /**
+   * Actividades y partidas de todas las gestiones. Una actividad se considera la misma si su nombre
+   * coincide sin contar mayúsculas, tildes ni signos; una partida, por su código o su nombre.
+   */
+  @PreAuthorize(CONSULTAR)
+  @Transactional(readOnly = true)
+  public ReportePoa reporte(UsuarioAutenticado actor) {
+    boolean montos = conMontos(actor);
+    Map<String, ActividadHistorica> actividades = new LinkedHashMap<>();
+    for (FilaHistorica f : repositorio.historico()) {
+      ActividadGestion a = f.datos();
+      actividades
+          .computeIfAbsent(
+              LectorPoa.clave(f.descripcion()),
+              k -> new ActividadHistorica(f.descripcion(), new ArrayList<>()))
+          .gestiones()
+          .add(
+              montos
+                  ? a
+                  : new ActividadGestion(a.anio(), a.meta(), null, null, a.avance(), a.estado()));
+    }
+    Map<String, PartidaHistorica> partidas = new LinkedHashMap<>();
+    List<FilaPartida> filas = montos ? repositorio.partidas(null) : List.of();
+    for (FilaPartida f : filas) {
+      NuevaPartida p = f.partida();
+      partidas
+          .computeIfAbsent(
+              p.codigo() == null ? LectorPoa.clave(p.descripcion()) : "codigo " + p.codigo(),
+              k -> new PartidaHistorica(p.codigo(), p.descripcion(), new ArrayList<>()))
+          .gestiones()
+          .add(new MontoGestion(f.anio(), p.monto()));
+    }
+    return new ReportePoa(
+        montos,
+        gestiones(actor).reversed(),
+        List.copyOf(actividades.values()),
+        List.copyOf(partidas.values()));
+  }
+
   @PreAuthorize(CONSULTAR)
   @Transactional(readOnly = true)
   public DetalleGestion gestion(long id, UsuarioAutenticado actor) {
@@ -94,8 +142,11 @@ public class PoaService {
               return new Actividad(
                   a.id(),
                   a.orden(),
+                  a.codigo(),
                   a.descripcion(),
+                  a.indicador(),
                   a.meta(),
+                  a.responsable(),
                   montos ? a.presupuestoAsignado() : null,
                   historial.isEmpty() ? null : historial.get(0),
                   historial);
@@ -104,19 +155,33 @@ public class PoaService {
     return new DetalleGestion(
         ocultar(g.resumen(), montos),
         g.observacion(),
-        montos ? new Documento(g.documentoId(), g.nombre(), g.tamano()) : null,
+        montos ? repositorio.documentos(id) : List.of(),
         montos,
         actividades,
+        montos ? repositorio.partidas(id).stream().map(FilaPartida::partida).toList() : List.of(),
         AVISO);
   }
 
-  /** Registra la gestión completa con su PDF oficial de respaldo. Un POA por año. */
+  /** Registra la gestión completa con el POA firmado, el digital o ambos. Un POA por año. */
   @PreAuthorize(REGISTRAR)
   public DetalleGestion registrar(
-      NuevaGestion s, MultipartFile documento, UsuarioAutenticado actor, String ip) {
-    ArchivoValidado archivo =
-        documentos.validar(documento, "Adjunte en PDF el POA firmado.", actor, ip);
+      NuevaGestion s,
+      MultipartFile firmado,
+      MultipartFile digital,
+      UsuarioAutenticado actor,
+      String ip) {
+    Map<TipoDocumento, ArchivoValidado> archivos = new EnumMap<>(TipoDocumento.class);
     try {
+      if (presente(firmado) || !presente(digital)) {
+        archivos.put(
+            TipoDocumento.FIRMADO,
+            documentos.validar(
+                firmado, "Adjunte en PDF el POA firmado, el digital o ambos.", actor, ip));
+      }
+      if (presente(digital)) {
+        archivos.put(
+            TipoDocumento.DIGITAL, documentos.validar(digital, "Adjunte el PDF.", actor, ip));
+      }
       long id =
           transaccion.execute(estado -> {
             if (repositorio.existeAnio(s.anio())) {
@@ -124,18 +189,24 @@ public class PoaService {
                   "GESTION_DUPLICADA", "Ya está registrado el POA de la gestión " + s.anio() + ".");
             }
             Instant ahora = reloj.instant();
-            long documentoId = documentos.guardar(archivo, ahora, actor.id());
             long gestionId =
                 repositorio.insertarGestion(
-                    s.anio(),
-                    s.presupuestoTotal(),
-                    documentoId,
-                    texto(s.observacion()),
+                    s.anio(), s.presupuestoTotal(), texto(s.observacion()), ahora, actor.id());
+            archivos.forEach((tipo, archivo) ->
+                repositorio.insertarDocumento(
+                    gestionId,
+                    tipo,
+                    documentos.guardar(archivo, ahora, actor.id()),
                     ahora,
-                    actor.id());
+                    actor.id()));
             int orden = 1;
             for (NuevaActividad a : s.actividades()) {
               repositorio.insertarActividad(gestionId, orden++, a);
+            }
+            List<NuevaPartida> partidas = s.partidas() == null ? List.of() : s.partidas();
+            orden = 1;
+            for (NuevaPartida p : partidas) {
+              repositorio.insertarPartida(gestionId, orden++, p);
             }
             auditoria.registrar(
                 EventoAuditoria.de(AccionAuditoria.POA_GESTION_REGISTRADA, ResultadoAuditoria.EXITO)
@@ -148,6 +219,36 @@ public class PoaService {
             return gestionId;
           });
       return transaccion.execute(estado -> gestion(id, actor));
+    } finally {
+      archivos.values().forEach(documentos::descartar);
+    }
+  }
+
+  /** Agrega el documento firmado o el digital a un POA ya registrado. Los datos no cambian. */
+  @PreAuthorize(REGISTRAR)
+  public DetalleGestion agregarDocumento(
+      long gestionId,
+      TipoDocumento tipo,
+      MultipartFile documento,
+      UsuarioAutenticado actor,
+      String ip) {
+    ArchivoValidado archivo = documentos.validar(documento, "Adjunte el PDF.", actor, ip);
+    try {
+      transaccion.executeWithoutResult(estado -> {
+        buscar(gestionId);
+        Instant ahora = reloj.instant();
+        long documentoId = documentos.guardar(archivo, ahora, actor.id());
+        repositorio.insertarDocumento(gestionId, tipo, documentoId, ahora, actor.id());
+        auditoria.registrar(
+            EventoAuditoria.de(AccionAuditoria.POA_DOCUMENTO_AGREGADO, ResultadoAuditoria.EXITO)
+                .actor(actor.id(), actor.nombreUsuario())
+                .entidad("poa_gestion", gestionId)
+                .ip(ip)
+                .detalle("tipo", tipo.name())
+                .detalle("documentoId", String.valueOf(documentoId))
+                .construir());
+      });
+      return transaccion.execute(estado -> gestion(gestionId, actor));
     } finally {
       documentos.descartar(archivo);
     }
@@ -236,11 +337,14 @@ public class PoaService {
             g.cumplidas(),
             g.enCurso(),
             g.pendientes(),
+            g.conAvance(),
             g.avancePromedio(),
             null,
             null,
             null,
             null,
+            g.firmado(),
+            g.digital(),
             g.registradoEn(),
             g.registradoPor());
   }
@@ -258,7 +362,11 @@ public class PoaService {
         a.registradoPor());
   }
 
-  private static String texto(String valor) {
+  private static boolean presente(MultipartFile archivo) {
+    return archivo != null && !archivo.isEmpty();
+  }
+
+  static String texto(String valor) {
     return valor == null || valor.isBlank() ? null : valor.strip();
   }
 }

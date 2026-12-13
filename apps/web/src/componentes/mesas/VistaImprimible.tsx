@@ -20,7 +20,14 @@ const MARCA: Record<EstadoPlan, string> = {
  * RF-19, CU-19). Es para revisión humana: no imita una plantilla institucional ni
  * genera números oficiales. El día de la semana se deriva de la fecha.
  */
-export default function VistaImprimible({ datos }: Readonly<{ datos: DatosImprimibles }>) {
+export default function VistaImprimible({
+  datos,
+  resaltada,
+}: Readonly<{
+  datos: DatosImprimibles;
+  /** Clave de la sesión que se está editando. */
+  resaltada?: string;
+}>) {
   const titulo = `${datos.tipoNombre} · periodo ${datos.periodo || '—'}`;
   return (
     <article className="vista-imprimible" aria-label={titulo}>
@@ -58,7 +65,7 @@ export default function VistaImprimible({ datos }: Readonly<{ datos: DatosImprim
             </tr>
           )}
           {datos.sesiones.map((s, i) => (
-            <tr key={s.clave}>
+            <tr key={s.clave} aria-current={s.clave === resaltada ? 'true' : undefined}>
               <td>{i + 1}</td>
               <td>{s.materiaSigla}</td>
               <td>{s.materiaNombre}</td>

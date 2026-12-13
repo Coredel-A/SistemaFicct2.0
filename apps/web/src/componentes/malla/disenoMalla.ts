@@ -1,4 +1,4 @@
-import type { MateriaMalla, RelacionMalla } from '../../api/malla.ts';
+import type { Enlace, Nodo } from './modeloMalla.ts';
 
 /**
  * Diseño determinista del diagrama de la malla: posiciones de columnas y tarjetas, y trazado de
@@ -16,6 +16,8 @@ export const MEDIDAS = {
   altoTitulo: 32,
 } as const;
 
+export type Medidas = Record<keyof typeof MEDIDAS, number>;
+
 export interface Punto {
   x: number;
   y: number;
@@ -32,11 +34,11 @@ export interface ColumnaDiseno {
   clave: string;
   titulo: string;
   x: number;
-  materias: MateriaMalla[];
+  materias: Nodo[];
 }
 
 export interface TarjetaDiseno extends Caja {
-  materia: MateriaMalla;
+  materia: Nodo;
   columna: number;
   fila: number;
 }
@@ -57,13 +59,13 @@ export interface DisenoMalla {
 }
 
 /**
- * Agrupa por semestre; las materias sin semestre (electivas) van en una columna final. Con
+ * Agrupa por semestre; las materias sin semestre van en una columna final. Con
  * `semestres`, también se muestran como columnas vacías los semestres 1..N que no tengan materias.
  */
-export function agruparColumnas(materias: MateriaMalla[], semestres?: number | null) {
-  const porSemestre = new Map<number, MateriaMalla[]>();
+export function agruparColumnas(materias: Nodo[], semestres?: number | null) {
+  const porSemestre = new Map<number, Nodo[]>();
   for (let s = 1; s <= (semestres ?? 0); s++) porSemestre.set(s, []);
-  const sinSemestre: MateriaMalla[] = [];
+  const sinSemestre: Nodo[] = [];
   for (const m of materias) {
     if (m.semestre === null) sinSemestre.push(m);
     else porSemestre.set(m.semestre, [...(porSemestre.get(m.semestre) ?? []), m]);
@@ -72,19 +74,20 @@ export function agruparColumnas(materias: MateriaMalla[], semestres?: number | n
     .sort(([a], [b]) => a - b)
     .map(([semestre, items]) => ({ clave: `s${semestre}`, titulo: `Semestre ${semestre}`, items }));
   if (sinSemestre.length > 0) {
-    lista.push({ clave: 'sin', titulo: 'Electivas sin semestre', items: sinSemestre });
+    const titulo = sinSemestre.every((m) => m.electiva) ? 'Electivas sin semestre' : 'Sin semestre';
+    lista.push({ clave: 'sin', titulo, items: sinSemestre });
   }
   return lista;
 }
 
 /** Relaciones únicas por par origen → destino, solo entre materias presentes en la versión. */
-export function relacionesUnicas(materias: MateriaMalla[], relaciones: RelacionMalla[]) {
-  const siglas = new Set(materias.map((m) => m.sigla));
+export function relacionesUnicas(materias: Nodo[], relaciones: Enlace[]) {
+  const claves = new Set(materias.map((m) => m.clave));
   const vistas = new Set<string>();
-  const unicas: RelacionMalla[] = [];
+  const unicas: Enlace[] = [];
   for (const r of relaciones) {
     const clave = `${r.origen}>${r.destino}`;
-    if (r.origen === r.destino || !siglas.has(r.origen) || !siglas.has(r.destino)) continue;
+    if (r.origen === r.destino || !claves.has(r.origen) || !claves.has(r.destino)) continue;
     if (vistas.has(clave)) continue;
     vistas.add(clave);
     unicas.push(r);
@@ -104,17 +107,17 @@ export interface FilaPrerrequisito {
  * las materias de cada fila siguen el orden de la malla (semestre y orden registrado).
  */
 export function prerrequisitosPorMateria(
-  materias: MateriaMalla[],
-  relaciones: RelacionMalla[],
+  materias: Nodo[],
+  relaciones: Enlace[],
 ): FilaPrerrequisito[] {
   const posicion = new Map(
     [...materias]
       .sort(
         (a, b) => (a.semestre ?? Number.MAX_SAFE_INTEGER) - (b.semestre ?? Number.MAX_SAFE_INTEGER),
       )
-      .map((m, i) => [m.sigla, i]),
+      .map((m, i) => [m.clave, i]),
   );
-  const orden = (sigla: string) => posicion.get(sigla) ?? Number.MAX_SAFE_INTEGER;
+  const orden = (clave: string) => posicion.get(clave) ?? Number.MAX_SAFE_INTEGER;
   const filas = new Map<string, Set<string>>();
   for (const r of relaciones) {
     if (r.origen === r.destino) continue;
@@ -140,11 +143,11 @@ function repartir(a: number, b: number, n: number, i: number) {
 }
 
 export function disenarMalla(
-  materias: MateriaMalla[],
-  relaciones: RelacionMalla[],
+  materias: Nodo[],
+  relaciones: Enlace[],
   semestres?: number | null,
+  M: Medidas = MEDIDAS,
 ): DisenoMalla {
-  const M = MEDIDAS;
   const grupos = agruparColumnas(materias, semestres);
   const paso = M.anchoTarjeta + M.separacionColumnas;
   const pasoFila = M.altoTarjeta + M.separacionFilas;
@@ -164,7 +167,7 @@ export function disenarMalla(
   const tarjetas = new Map<string, TarjetaDiseno>();
   grupos.forEach((g, c) =>
     g.items.forEach((m, f) =>
-      tarjetas.set(m.sigla, {
+      tarjetas.set(m.clave, {
         materia: m,
         columna: c,
         fila: f,

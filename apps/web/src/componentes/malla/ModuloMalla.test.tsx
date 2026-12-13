@@ -1,10 +1,16 @@
 import { renderConRuta } from '../../pruebas.tsx';
 import { paginaDe } from '../../paginaDePrueba.ts';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import type { Permiso, Sesion } from '../../api/autenticacion.ts';
-import type { DetalleMalla, ResumenMalla } from '../../api/malla.ts';
+import type {
+  Borrador,
+  ContenidoBorrador,
+  DetalleMalla,
+  MateriaBorrador,
+  ResumenMalla,
+} from '../../api/malla.ts';
 import Panel from '../Panel.tsx';
 import ModuloMalla from './ModuloMalla.tsx';
 
@@ -125,11 +131,69 @@ const DOCUMENTO = new File(['%PDF-1.4 ficticio'], 'resolucion-ficticia.pdf', {
   type: 'application/pdf',
 });
 
-/** Bloque del formulario (fieldset) de un semestre; los <optgroup> también son grupos. */
-const bloque = (nombre: string) =>
-  screen
-    .getAllByRole('group', { name: nombre })
-    .find((e) => e.tagName === 'FIELDSET') as HTMLElement;
+function borrador(contenido: Partial<ContenidoBorrador> = {}, version = 1): Borrador {
+  const c: ContenidoBorrador = {
+    carreraCodigo: 'PRB',
+    carreraNombre: 'Carrera ficticia',
+    planCodigo: 'PLAN-1',
+    vigenteDesde: null,
+    duracionAnios: 2,
+    cantidadSemestres: 4,
+    materias: [],
+    ...contenido,
+  };
+  return {
+    resumen: {
+      id: 3,
+      version,
+      carreraNombre: c.carreraNombre,
+      planCodigo: c.planCodigo,
+      materias: c.materias.length,
+      basadaEnId: null,
+      basadaEnNumero: null,
+      actualizadoEn: '2026-12-12T12:00:00Z',
+      actualizadoPor: { id: 1, nombreCompleto: 'Persona ficticia' },
+    },
+    contenido: c,
+  };
+}
+
+const enBorrador = (clave: string, cambio: Partial<MateriaBorrador> = {}): MateriaBorrador => ({
+  clave,
+  sigla: `PRB-${clave}`,
+  nombre: `Materia ${clave}`,
+  semestre: 1,
+  electiva: false,
+  grupoElectivo: null,
+  area: null,
+  mencion: null,
+  porComprobar: false,
+  prerrequisitos: [],
+  ...cambio,
+});
+
+/** API de un borrador que se guarda de verdad: cada PUT aumenta la versión. */
+function simularBorrador(inicial: Borrador, rutas: Parameters<typeof simularApi>[0] = {}) {
+  let actual = inicial;
+  return simularApi({
+    'GET /api/mallas/borradores/3': () => ({ status: 200, body: actual }),
+    'PUT /api/mallas/borradores/3': (init) => {
+      const d = JSON.parse(String(init?.body)) as { version: number; contenido: ContenidoBorrador };
+      actual = borrador(d.contenido, d.version + 1);
+      return { status: 200, body: actual };
+    },
+    'GET /api/mallas/alcance': () => ({ status: 200, body: SIN_RESTRICCION }),
+    'GET /api/mallas/configuracion-documento': () => ({ status: 200, body: CONFIGURACION }),
+    ...rutas,
+  });
+}
+
+const guardado = (llamadas: ReturnType<typeof simularApi>) =>
+  (
+    JSON.parse(String(llamadas.filter((l) => l.clave.startsWith('PUT')).at(-1)?.init?.body)) as {
+      contenido: ContenidoBorrador;
+    }
+  ).contenido;
 
 function sesion(permisos: Permiso[]): Sesion {
   return {
@@ -173,15 +237,17 @@ describe('Incremento 4: malla curricular', () => {
     expect(screen.queryByText('Documento ficticio')).not.toBeInTheDocument();
     // El plan vuelve a mostrarse: la vigencia y las equivalencias son por plan (2026-12-11).
     expect(screen.getByRole('columnheader', { name: 'Plan' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Registrar versión' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Nueva malla' })).not.toBeInTheDocument();
 
     await usuario.click(screen.getByRole('link', { name: /versión 1 de PRB/ }));
-    expect(await screen.findByText(DETALLE.aviso)).toBeInTheDocument();
+    expect(
+      await screen.findByText('Plan PLAN-PRUEBA · 2 años · 4 semestres · 4 materias'),
+    ).toBeInTheDocument();
     for (const campo of ['Fuente', 'Vigente desde (según la fuente)', 'Basada en']) {
       expect(screen.queryByText(campo)).not.toBeInTheDocument();
     }
     expect(
-      screen.queryByRole('button', { name: 'Registrar versión nueva a partir de esta' }),
+      screen.queryByRole('button', { name: 'Preparar versión nueva' }),
     ).not.toBeInTheDocument();
 
     const diagrama = screen.getByRole('group', { name: 'Diagrama de la malla por semestre' });
@@ -193,13 +259,16 @@ describe('Incremento 4: malla curricular', () => {
     const sinSemestre = within(diagrama).getByRole('region', { name: 'Electivas sin semestre' });
     expect(within(sinSemestre).getByText('Electiva · Grupo A')).toBeInTheDocument();
 
-    const leyenda = screen.getByRole('list', { name: 'Leyenda' });
-    expect(within(leyenda).getByText(/Prerrequisito según la fuente/)).toBeInTheDocument();
-    expect(within(leyenda).getByText(/Electiva/)).toBeInTheDocument();
-
-    const tabla = screen.getByRole('table', { name: /Prerrequisitos registrados \(2 materias\)/ });
-    expect(within(tabla).queryByText('Nota ficticia')).not.toBeInTheDocument();
-    expect(within(tabla).queryByRole('columnheader', { name: /Nota/ })).not.toBeInTheDocument();
+    await usuario.click(screen.getByRole('tab', { name: 'Prerrequisitos 2' }));
+    expect(
+      screen.getByRole('table', { name: /^Materias que son prerrequisito ?\(2\)$/ }),
+    ).toBeInTheDocument();
+    await usuario.click(screen.getByRole('tab', { name: 'Datos y vigencia' }));
+    expect(screen.getByText(DETALLE.aviso)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'resolucion-ficticia.pdf' })).toHaveAttribute(
+      'href',
+      '/api/mallas/7/documento',
+    );
   });
 
   it('la navegación no muestra la malla sin el permiso de consulta', () => {
@@ -215,186 +284,199 @@ describe('Incremento 4: malla curricular', () => {
     expect(screen.queryByRole('link', { name: 'Malla curricular' })).not.toBeInTheDocument();
   });
 
-  it('la Dirección arma la malla por semestre, la ve en la vista previa y la registra con su documento', async () => {
-    const llamadas = simularApi({
+  it('la Dirección empieza en blanco y arma la malla materia por materia, con guardado en cada paso', async () => {
+    const llamadas = simularBorrador(borrador(), {
       'GET /api/mallas?pagina=0&tamano=20': () => ({ status: 200, body: paginaDe([]) }),
-      'GET /api/mallas/alcance': () => ({ status: 200, body: SIN_RESTRICCION }),
-      'GET /api/mallas/configuracion-documento': () => ({ status: 200, body: CONFIGURACION }),
-      'POST /api/mallas': () => ({ status: 201, body: DETALLE }),
-      'GET /api/mallas/7': () => ({ status: 200, body: DETALLE }),
+      'GET /api/mallas?pagina=0&tamano=100': () => ({ status: 200, body: paginaDe([], 100) }),
+      'GET /api/mallas/borradores': () => ({ status: 200, body: [] }),
+      'POST /api/mallas/borradores': () => ({ status: 201, body: borrador() }),
     });
     const usuario = userEvent.setup();
     const { container } = renderConRuta(
       <ModuloMalla puedeAdministrar onSesionTerminada={() => {}} />,
     );
-
     expect(await screen.findByText('No hay versiones de malla registradas.')).toBeInTheDocument();
-    await usuario.click(screen.getByRole('button', { name: 'Registrar versión' }));
+    await usuario.click(screen.getByRole('button', { name: 'Nueva malla' }));
+    await usuario.click(await screen.findByRole('button', { name: 'Empezar en blanco' }));
 
-    // Sin observación ni fuente de texto: el documento fuente es un archivo.
-    expect(screen.queryByLabelText(/Observación/)).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Documento fuente')).toHaveAttribute('type', 'file');
-    expect(await screen.findByText(/PDF; máximo 25 MiB/)).toBeInTheDocument();
-
-    await usuario.type(screen.getByLabelText('Código de carrera'), 'PRB');
-    await usuario.type(screen.getByLabelText('Nombre de la carrera'), 'Carrera ficticia');
-    await usuario.upload(screen.getByLabelText('Documento fuente'), DOCUMENTO);
-    await usuario.type(screen.getByLabelText('Duración de la carrera (años)'), '1');
-    await usuario.type(screen.getByLabelText('Cantidad de semestres'), '2');
-
-    // La vista previa muestra los semestres declarados aunque aún no tengan materias.
-    const previa = screen.getByRole('region', { name: 'Vista previa de la malla' });
-    expect(within(previa).getByRole('region', { name: 'Semestre 2' })).toBeInTheDocument();
-
-    await usuario.click(screen.getByRole('button', { name: 'Agregar materia al semestre 1' }));
-    const s1 = bloque('Semestre 1');
-    await usuario.type(within(s1).getByLabelText('Sigla'), 'PRB-101');
-    await usuario.type(within(s1).getByLabelText('Nombre'), 'Materia uno');
+    // Los semestres declarados se ven aunque no tengan materias.
+    expect(await screen.findByRole('region', { name: 'Semestre 4' })).toBeInTheDocument();
+    await usuario.click(screen.getByRole('button', { name: 'Agregar materia' }));
+    let cajon = screen.getByRole('form', { name: 'Agregar materia' });
+    await usuario.type(within(cajon).getByLabelText(/Sigla/), 'PRB-101');
+    await usuario.type(within(cajon).getByLabelText('Nombre'), 'Materia uno');
+    await usuario.click(within(cajon).getByRole('button', { name: 'Guardar materia' }));
     expect(
-      within(within(previa).getByRole('region', { name: 'Semestre 1' })).getByText('PRB-101'),
+      within(await screen.findByRole('region', { name: 'Semestre 1' })).getByText('PRB-101'),
     ).toBeInTheDocument();
 
-    await usuario.click(screen.getByRole('button', { name: 'Agregar materia al semestre 2' }));
-    const s2 = bloque('Semestre 2');
-    await usuario.type(within(s2).getByLabelText('Sigla'), 'PRB-201');
-    await usuario.type(within(s2).getByLabelText('Nombre'), 'Materia tres');
+    // El nombre basta: la sigla puede quedar pendiente.
+    await usuario.click(screen.getByRole('button', { name: 'Agregar materia' }));
+    cajon = screen.getByRole('form', { name: 'Agregar materia' });
+    await usuario.type(within(cajon).getByLabelText('Nombre'), 'Materia dos');
+    await usuario.selectOptions(within(cajon).getByLabelText('Semestre'), '2');
     await usuario.selectOptions(
-      screen.getByLabelText('Agregar prerrequisito a PRB-201'),
+      within(cajon).getByLabelText('Prerrequisitos'),
       'PRB-101 · Materia uno',
     );
-    expect(
-      within(screen.getByRole('list', { name: 'Prerrequisitos de PRB-201' })).getByText('PRB-101'),
-    ).toBeInTheDocument();
-    expect(container.querySelector('path[data-relacion="PRB-101>PRB-201"]')).not.toBeNull();
-
-    await usuario.click(screen.getByRole('button', { name: 'Agregar electiva sin semestre' }));
-    const electivas = bloque('Electivas sin semestre');
-    await usuario.type(within(electivas).getByLabelText('Sigla'), 'PRB-E01');
-    await usuario.type(within(electivas).getByLabelText('Nombre'), 'Electiva ficticia');
-    await usuario.type(within(electivas).getByLabelText('Grupo electivo (opcional)'), 'Grupo A');
-    expect(
-      within(within(previa).getByRole('region', { name: 'Electivas sin semestre' })).getByText(
-        'PRB-E01',
-      ),
-    ).toBeInTheDocument();
-
-    await usuario.click(screen.getByRole('button', { name: 'Registrar versión' }));
-    expect(await screen.findByText(DETALLE.aviso)).toBeInTheDocument();
-
-    const cuerpo = llamadas.find((l) => l.clave === 'POST /api/mallas')?.init?.body as FormData;
-    expect(cuerpo).toBeInstanceOf(FormData);
-    expect((cuerpo.get('documento') as File).name).toBe('resolucion-ficticia.pdf');
-    expect(JSON.parse(await (cuerpo.get('datos') as Blob).text())).toEqual({
-      carreraCodigo: 'PRB',
-      carreraNombre: 'Carrera ficticia',
-      planCodigo: null,
-      vigenteDesde: null,
-      duracionAnios: 1,
-      cantidadSemestres: 2,
-      basadaEnId: null,
-      materias: [
-        {
-          sigla: 'PRB-101',
-          nombre: 'Materia uno',
-          semestre: 1,
-          electiva: false,
-          grupoElectivo: null,
-        },
-        {
-          sigla: 'PRB-201',
-          nombre: 'Materia tres',
-          semestre: 2,
-          electiva: false,
-          grupoElectivo: null,
-        },
-        {
-          sigla: 'PRB-E01',
-          nombre: 'Electiva ficticia',
-          semestre: null,
-          electiva: true,
-          grupoElectivo: 'Grupo A',
-        },
-      ],
-      relaciones: [{ origen: 'PRB-101', destino: 'PRB-201', nota: null }],
+    await usuario.type(within(cajon).getByLabelText(/Área/), 'Área ficticia');
+    await usuario.click(within(cajon).getByRole('button', { name: 'Guardar materia' }));
+    await waitFor(() => expect(container.querySelectorAll('path[data-relacion]')).toHaveLength(1));
+    const [uno, dos] = guardado(llamadas).materias;
+    expect(dos).toMatchObject({
+      sigla: '',
+      nombre: 'Materia dos',
+      semestre: 2,
+      area: 'Área ficticia',
+      prerrequisitos: [{ clave: uno?.clave, nota: null }],
     });
   });
 
-  it('una versión nueva parte de otra sin modificarla, exige el documento y muestra los errores de la API', async () => {
-    const llamadas = simularApi({
-      'GET /api/mallas/7': () => ({ status: 200, body: DETALLE }),
-      'GET /api/mallas?pagina=0&tamano=20': () => ({ status: 200, body: paginaDe([RESUMEN]) }),
-      'GET /api/mallas/alcance': () => ({ status: 200, body: SIN_RESTRICCION }),
-      'GET /api/mallas/configuracion-documento': () => ({ status: 200, body: CONFIGURACION }),
-      'POST /api/mallas': () => ({
-        status: 400,
-        body: {
-          codigo: 'SIGLA_DUPLICADA',
-          mensaje: 'Cada sigla debe aparecer una sola vez en la versión.',
-          detalles: ['PRB-101'],
-        },
+  it('editar, eliminar y dar por comprobada actúan sobre el borrador', async () => {
+    const llamadas = simularBorrador(
+      borrador({
+        materias: [
+          enBorrador('a', { porComprobar: true }),
+          enBorrador('b', { porComprobar: true }),
+          enBorrador('c', { semestre: 2, prerrequisitos: [{ clave: 'a', nota: 'Nota' }] }),
+        ],
+      }),
+    );
+    const usuario = userEvent.setup();
+    renderConRuta(<ModuloMalla puedeAdministrar onSesionTerminada={() => {}} />, '/borradores/3');
+    await usuario.click(await screen.findByRole('tab', { name: 'Materias 3' }));
+    await usuario.click(screen.getByRole('button', { name: 'Dar por comprobada PRB-a' }));
+    await waitFor(() =>
+      expect(guardado(llamadas).materias.map((m) => m.porComprobar)).toEqual([false, true, false]),
+    );
+
+    // Editar una materia leída también la da por comprobada.
+    await usuario.click(await screen.findByRole('button', { name: 'Editar PRB-b' }));
+    const cajon = screen.getByRole('form', { name: 'Editar materia' });
+    await usuario.clear(within(cajon).getByLabelText('Nombre'));
+    await usuario.type(within(cajon).getByLabelText('Nombre'), 'Nombre corregido');
+    await usuario.click(within(cajon).getByRole('button', { name: 'Guardar materia' }));
+    expect(await screen.findByText('Nombre corregido')).toBeInTheDocument();
+    expect(guardado(llamadas).materias[1]).toMatchObject({ porComprobar: false });
+
+    await usuario.click(screen.getByRole('button', { name: 'Eliminar PRB-a' }));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('prerrequisitos de 1 materia');
+    await usuario.click(screen.getByRole('button', { name: 'Eliminar materia' }));
+    await waitFor(() =>
+      expect(guardado(llamadas).materias.map((m) => [m.clave, m.prerrequisitos])).toEqual([
+        ['b', []],
+        ['c', []],
+      ]),
+    );
+  });
+
+  it('si otra ventana guardó antes, el cambio no se pierde en silencio', async () => {
+    simularBorrador(borrador(), {
+      'PUT /api/mallas/borradores/3': () => ({
+        status: 409,
+        body: { codigo: 'BORRADOR_CAMBIADO', mensaje: 'El borrador cambió en otra ventana.' },
       }),
     });
     const usuario = userEvent.setup();
-    renderConRuta(<ModuloMalla puedeAdministrar onSesionTerminada={() => {}} />);
+    renderConRuta(<ModuloMalla puedeAdministrar onSesionTerminada={() => {}} />, '/borradores/3');
+    await usuario.click(await screen.findByRole('button', { name: 'Datos del plan' }));
+    const cajon = screen.getByRole('form', { name: 'Datos del plan' });
+    // Años y semestres son datos independientes.
+    await usuario.clear(within(cajon).getByLabelText('Duración (años)'));
+    await usuario.type(within(cajon).getByLabelText('Duración (años)'), '5');
+    expect(within(cajon).getByLabelText('Cantidad de semestres')).toHaveValue(4);
+    await usuario.click(within(cajon).getByRole('button', { name: 'Guardar datos' }));
+    expect(await within(cajon).findByRole('alert')).toHaveTextContent('cambió en otra ventana');
+    expect(within(cajon).getByLabelText('Duración (años)')).toHaveValue(5);
+  });
 
-    await usuario.click(await screen.findByRole('link', { name: /versión 1 de PRB/ }));
-    expect(await screen.findByText('2 años · 4 semestres')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'resolucion-ficticia.pdf' })).toHaveAttribute(
-      'href',
-      '/api/mallas/7/documento',
+  it('lee un archivo, muestra lo reconocido con sus avisos y crea el borrador', async () => {
+    const leidas = [enBorrador('l1', { porComprobar: true })];
+    const llamadas = simularBorrador(borrador({ materias: leidas }), {
+      'GET /api/mallas?pagina=0&tamano=100': () => ({ status: 200, body: paginaDe([], 100) }),
+      'POST /api/mallas/lectura': () => ({
+        status: 200,
+        body: { cantidadSemestres: 9, materias: leidas, avisos: ['Las flechas no se leen.'] },
+      }),
+      'POST /api/mallas/borradores': () => ({
+        status: 201,
+        body: borrador({ materias: leidas }),
+      }),
+    });
+    const usuario = userEvent.setup();
+    renderConRuta(<ModuloMalla puedeAdministrar onSesionTerminada={() => {}} />, '/nueva');
+    await usuario.upload(
+      screen.getByLabelText('Excel, CSV, PDF o imagen de la malla'),
+      new File(['x'], 'malla.png', { type: 'image/png' }),
     );
-    await usuario.click(
-      screen.getByRole('button', { name: 'Registrar versión nueva a partir de esta' }),
-    );
+    await usuario.click(screen.getByRole('button', { name: 'Leer archivo' }));
+    expect(await screen.findByText('Las flechas no se leen.')).toBeInTheDocument();
+    await usuario.click(screen.getByRole('button', { name: 'Crear borrador con estas materias' }));
+    expect(await screen.findByRole('button', { name: /^PRB-l1/ })).toBeInTheDocument();
     expect(
-      screen.getByText(/a partir de la versión 1; esa versión no se modifica/),
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText('Cantidad de semestres')).toHaveValue(4);
-    expect(screen.getByLabelText('Duración de la carrera (años)')).toHaveValue(2);
-    const electivas = bloque('Electivas sin semestre');
-    expect(within(electivas).getByLabelText('Sigla')).toHaveValue('PRB-E01');
-    const previos = screen.getByRole('list', { name: 'Prerrequisitos de PRB-201' });
-    expect(within(previos).getByText('PRB-101')).toBeInTheDocument();
-    expect(within(previos).getByText('PRB-102')).toBeInTheDocument();
+      JSON.parse(
+        String(llamadas.find((l) => l.clave === 'POST /api/mallas/borradores')?.init?.body),
+      ),
+    ).toMatchObject({ basadaEnId: null, contenido: { cantidadSemestres: 9, materias: leidas } });
+  });
 
-    // Reducir los semestres no borra materias: las señala para moverlas o quitarlas.
-    await usuario.clear(screen.getByLabelText('Cantidad de semestres'));
-    await usuario.type(screen.getByLabelText('Cantidad de semestres'), '1');
-    expect(
-      screen.getByRole('group', { name: 'Semestre 2 (fuera de la cantidad declarada)' }),
-    ).toBeInTheDocument();
-    await usuario.click(screen.getByRole('button', { name: 'Registrar versión' }));
-    let alerta = await screen.findByRole('alert');
-    expect(alerta).toHaveTextContent('Adjunte el documento fuente.');
-    expect(alerta).toHaveTextContent('Hay materias en semestres mayores que 1: PRB-201.');
-    expect(llamadas.some((l) => l.clave === 'POST /api/mallas')).toBe(false);
-
-    await usuario.clear(screen.getByLabelText('Cantidad de semestres'));
-    await usuario.type(screen.getByLabelText('Cantidad de semestres'), '4');
-    await usuario.upload(screen.getByLabelText('Documento fuente'), DOCUMENTO);
-    await usuario.click(screen.getByRole('button', { name: 'Registrar versión' }));
-
-    alerta = await screen.findByRole('alert');
-    await waitFor(() => expect(alerta).toHaveTextContent('Cada sigla debe aparecer una sola vez'));
-    expect(alerta).toHaveTextContent('PRB-101');
-    const cuerpo = llamadas.find((l) => l.clave === 'POST /api/mallas')?.init?.body as FormData;
-    const datos = JSON.parse(await (cuerpo.get('datos') as Blob).text()) as {
-      basadaEnId: number;
-      materias: unknown[];
-      relaciones: { origen: string; destino: string; nota: string | null }[];
-    };
+  it('una versión nueva parte de otra sin modificarla y conserva sus notas', async () => {
+    const llamadas = simularBorrador(borrador(), {
+      'GET /api/mallas/7': () => ({ status: 200, body: DETALLE }),
+      'POST /api/mallas/borradores': () => ({ status: 201, body: borrador() }),
+    });
+    const usuario = userEvent.setup();
+    renderConRuta(<ModuloMalla puedeAdministrar onSesionTerminada={() => {}} />, '/7');
+    await usuario.click(await screen.findByRole('button', { name: 'Preparar versión nueva' }));
+    expect(await screen.findByText('Borrador')).toBeInTheDocument();
+    const datos = JSON.parse(
+      String(llamadas.find((l) => l.clave === 'POST /api/mallas/borradores')?.init?.body),
+    ) as { basadaEnId: number; contenido: ContenidoBorrador };
     expect(datos.basadaEnId).toBe(7);
-    expect(datos.materias).toHaveLength(4);
-    // La nota registrada en la versión base se conserva aunque el formulario no la edite.
-    expect(datos.relaciones).toEqual([
-      { origen: 'PRB-101', destino: 'PRB-201', nota: null },
-      { origen: 'PRB-102', destino: 'PRB-201', nota: 'Nota ficticia' },
+    expect(datos.contenido.materias).toHaveLength(4);
+    expect(datos.contenido.materias[2]?.prerrequisitos).toEqual([
+      { clave: 'v1', nota: null },
+      { clave: 'v2', nota: 'Nota ficticia' },
     ]);
   });
 
-  it('con el alcance restringido la carrera es fija y el plan se elige de la lista', async () => {
-    simularApi({
-      'GET /api/mallas?pagina=0&tamano=20': () => ({ status: 200, body: paginaDe([]) }),
+  it('el registro enumera lo que falta y, completo, envía el documento aprobado', async () => {
+    const incompleto = borrador({
+      duracionAnios: null,
+      materias: [enBorrador('a', { sigla: '', porComprobar: true })],
+    });
+    simularBorrador(incompleto);
+    const usuario = userEvent.setup();
+    const { unmount } = renderConRuta(
+      <ModuloMalla puedeAdministrar onSesionTerminada={() => {}} />,
+      '/borradores/3',
+    );
+    await usuario.click(await screen.findByRole('button', { name: 'Registrar versión' }));
+    let cajon = screen.getByRole('form', { name: 'Registrar versión' });
+    for (const falta of ['Duración en años', '1 materia por comprobar', '1 materia sin sigla']) {
+      expect(within(cajon).getByText(falta)).toBeInTheDocument();
+    }
+    expect(within(cajon).getByRole('button', { name: 'Registrar versión' })).toBeDisabled();
+    unmount();
+
+    const llamadas = simularBorrador(borrador({ materias: [enBorrador('a')] }), {
+      'POST /api/mallas/borradores/3/registro': () => ({ status: 201, body: DETALLE }),
+      'GET /api/mallas/7': () => ({ status: 200, body: DETALLE }),
+    });
+    renderConRuta(<ModuloMalla puedeAdministrar onSesionTerminada={() => {}} />, '/borradores/3');
+    await usuario.click(await screen.findByRole('button', { name: 'Registrar versión' }));
+    cajon = screen.getByRole('form', { name: 'Registrar versión' });
+    expect(await within(cajon).findByText(/PDF; máximo 25 MiB/)).toBeInTheDocument();
+    await usuario.upload(within(cajon).getByLabelText('Documento aprobado'), DOCUMENTO);
+    await usuario.click(within(cajon).getByRole('button', { name: 'Registrar versión' }));
+    expect(await screen.findByText('Carrera ficticia · versión 1')).toBeInTheDocument();
+    const cuerpo = llamadas.find((l) => l.clave.endsWith('/registro'))?.init?.body as FormData;
+    expect(cuerpo.get('version')).toBe('1');
+    expect((cuerpo.get('documento') as File).name).toBe('resolucion-ficticia.pdf');
+  });
+
+  it('con el alcance restringido la carrera es fija y solo se registra un plan habilitado', async () => {
+    simularBorrador(borrador({ planCodigo: 'PLAN-9', materias: [enBorrador('a')] }), {
       'GET /api/mallas/alcance': () => ({
         status: 200,
         body: {
@@ -404,40 +486,46 @@ describe('Incremento 4: malla curricular', () => {
           planes: ['PLAN-1', 'PLAN-2'],
         },
       }),
-      'GET /api/mallas/configuracion-documento': () => ({ status: 200, body: CONFIGURACION }),
-    });
-    const usuario = userEvent.setup();
-    renderConRuta(<ModuloMalla puedeAdministrar onSesionTerminada={() => {}} />);
-    await usuario.click(await screen.findByRole('button', { name: 'Registrar versión' }));
-    const plan = await screen.findByRole('combobox', { name: 'Plan' });
-    expect(plan).toBeRequired();
-    expect(
-      within(plan)
-        .getAllByRole('option')
-        .map((o) => o.textContent),
-    ).toEqual(['Elija el plan', 'PLAN-1', 'PLAN-2']);
-    expect(screen.getByLabelText('Código de carrera')).toHaveValue('PRB');
-    expect(screen.getByLabelText('Código de carrera')).toHaveAttribute('readonly');
-    expect(screen.getByLabelText('Nombre de la carrera')).toHaveValue(
-      'Carrera ficticia restringida',
-    );
-  });
-
-  it('si la carga de documentos está deshabilitada, se informa y no se puede registrar', async () => {
-    simularApi({
-      'GET /api/mallas?pagina=0&tamano=20': () => ({ status: 200, body: paginaDe([]) }),
-      'GET /api/mallas/alcance': () => ({ status: 200, body: SIN_RESTRICCION }),
       'GET /api/mallas/configuracion-documento': () => ({
         status: 200,
         body: { ...CONFIGURACION, cargaHabilitada: false },
       }),
     });
     const usuario = userEvent.setup();
-    renderConRuta(<ModuloMalla puedeAdministrar onSesionTerminada={() => {}} />);
-    await usuario.click(await screen.findByRole('button', { name: 'Registrar versión' }));
+    renderConRuta(<ModuloMalla puedeAdministrar onSesionTerminada={() => {}} />, '/borradores/3');
+    await usuario.click(await screen.findByRole('button', { name: 'Datos del plan' }));
+    expect(screen.getByLabelText('Código de carrera')).toHaveAttribute('readonly');
+    expect(screen.getByLabelText('Nombre de la carrera')).toHaveValue(
+      'Carrera ficticia restringida',
+    );
+    await usuario.click(screen.getByRole('button', { name: 'Cancelar' }));
+    await usuario.click(screen.getByRole('button', { name: 'Registrar versión' }));
+    expect(screen.getByText(/plan habilitado \(PLAN-1, PLAN-2\)/)).toBeInTheDocument();
     expect(await screen.findByText(/carga de documentos está deshabilitada/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Registrar versión' })).toBeDisabled();
   });
+
+  it('exportar a PDF prepara la hoja con la marca de borrador y abre la impresión', async () => {
+    const imprimir = vi.fn();
+    vi.stubGlobal('print', imprimir);
+    simularBorrador(
+      borrador({
+        materias: [
+          enBorrador('a'),
+          enBorrador('b', { semestre: 2, prerrequisitos: [{ clave: 'a', nota: null }] }),
+        ],
+      }),
+    );
+    const usuario = userEvent.setup();
+    renderConRuta(<ModuloMalla puedeAdministrar onSesionTerminada={() => {}} />, '/borradores/3');
+    await usuario.click(await screen.findByRole('button', { name: 'Exportar a PDF' }));
+    const hoja = screen.getByRole('article', { name: 'Malla para imprimir' });
+    expect(within(hoja).getByText('Borrador sin aprobar')).toBeInTheDocument();
+    expect(within(hoja).getByRole('row', { name: /PRB-b Materia b.*PRB-a/ })).toBeInTheDocument();
+    await waitFor(() => expect(imprimir).toHaveBeenCalledOnce());
+    fireEvent(window, new Event('afterprint'));
+    await waitFor(() => expect(hoja).not.toBeInTheDocument());
+  });
+
   it('la Dirección marca la versión vigente y registra una equivalencia con otro plan', async () => {
     const OTRA: ResumenMalla = { ...RESUMEN, id: 8, planCodigo: 'PLAN-NUEVO', numero: 2 };
     const PERSONA = { id: 1, nombreCompleto: 'Persona ficticia' };
@@ -521,7 +609,8 @@ describe('Incremento 4: malla curricular', () => {
       ),
     ).toEqual({ motivo: 'Resolución ficticia' });
 
-    await usuario.click(screen.getByRole('button', { name: 'Registrar equivalencia' }));
+    await usuario.click(screen.getByRole('tab', { name: 'Equivalencias' }));
+    await usuario.click(await screen.findByRole('button', { name: 'Registrar equivalencia' }));
     const formulario = screen.getByRole('form', { name: 'Registrar equivalencia' });
     await usuario.selectOptions(
       within(formulario).getByLabelText('Materia del plan PLAN-PRUEBA'),

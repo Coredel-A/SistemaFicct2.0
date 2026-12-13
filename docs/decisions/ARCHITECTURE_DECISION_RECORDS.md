@@ -25,6 +25,7 @@ Los ADR existentes son borradores heredados, excepto los que tienen aprobación 
 * [ADR-012: Almacenamiento de archivos detrás de una interfaz](#adr-012-almacenamiento-de-archivos-detrás-de-una-interfaz)
 * [ADR-013: Estructura del repositorio, calidad y CI](#adr-013-estructura-del-repositorio-calidad-y-ci)
 * [ADR-014: Tecnología y calidad del cliente web](#adr-014-tecnología-y-calidad-del-cliente-web)
+* [ADR-015: Servicio OCR local](#adr-015-servicio-ocr-local)
 
 ---
 
@@ -154,3 +155,18 @@ Los ADR existentes son borradores heredados, excepto los que tienen aprobación 
   * [FRONTEND_UI_UX_STANDARDS.md](../design/FRONTEND_UI_UX_STANDARDS.md) es obligatorio y CA-16 es condición de cierre.
   * Adoptar React Router (`react-router`, versión exacta en `package.json`; aceptado por el usuario el 2026-12-11) para que cada módulo y registro tenga su dirección, funcionen recargar y volver, los filtros queden en la dirección y se avise de cambios sin registrar. Solo cambia la navegación del cliente: la API sigue autorizando cada operación.
 * **Consecuencias:** documentación y código coinciden. Los componentes comunes se mantienen en el proyecto, con más trabajo propio que una librería. Sustituye la propuesta de ADR-008.
+
+---
+
+### ADR-015: Servicio OCR local
+* **Estado:** Creación del servicio Python aceptada por el usuario el 2026-12-11. La cola, la autenticación interna y la indexación son **provisionales, solo para desarrollo**.
+* **Contexto:** El Incremento 6 necesita OCR y no había un procesador aprobado. Los documentos no pueden enviarse a servicios externos sin autorización y revisión de privacidad. Concreta ADR-001, ADR-002, ADR-005 y ADR-010.
+* **Decisión:**
+  * `apps/ocr`: Python 3.13, FastAPI y Tesseract 5.5 (español) en un contenedor, sin estado ni base de datos. Versiones exactas en `requirements.txt`; Tesseract proviene de los paquetes de Debian de la imagen.
+  * La API envía una copia del documento, nunca la ruta ni acceso al almacenamiento, y comprueba antes su SHA-256.
+  * Provisional: token compartido (`OCR_TOKEN_SERVICIO`) y puerto publicado solo en `127.0.0.1`.
+  * Provisional: ejecutor en memoria de la API con estado en PostgreSQL, sin reintentos automáticos. Un reinicio marca como fallidos los trabajos pendientes.
+  * Provisional: índice de texto completo de PostgreSQL solo sobre texto validado.
+  * Deshabilitado por defecto (`FICCT_OCR_HABILITADO=false`).
+* **Consecuencias:** Los documentos se procesan en la propia máquina y el motor puede cambiarse detrás de `MotorOcr`. El servicio no llama a sistemas externos, pero `compose.yaml` no bloquea la salida a Internet del contenedor; debe decidirse para producción. Con más de una instancia de la API, el ejecutor en memoria no sirve: el arranque de una marcaría como interrumpidos los trabajos de otra.
+* **Pendiente:** cola durable, reintentos e idempotencia (DEC-T-003), autenticación entre servicios, aislamiento de red, despliegue y medición de calidad con documentos autorizados.

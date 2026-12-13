@@ -42,7 +42,14 @@ export function monto(valor: number | null | undefined): string {
   return valor === null || valor === undefined ? '—' : `Bs ${MONTO.format(valor)}`;
 }
 
+/** Monto abreviado para ejes y barras: «456 mil», «1,2 M». */
+export function montoCorto(valor: number): string {
+  if (valor >= 1_000_000) return `${DECIMAL.format(Math.round(valor / 100_000) / 10)} M`;
+  if (valor >= 10_000) return `${DECIMAL.format(Math.round(valor / 1000))} mil`;
+  return DECIMAL.format(valor);
+}
+
 /** Porcentaje con hasta dos decimales. */
 export function porcentaje(valor: number | null | undefined): string {
-  return valor === null || valor === undefined ? '—' : `${DECIMAL.format(valor)} %`;
+  return valor === null || valor === undefined ? '—' : `${DECIMAL.format(valor)}\u00a0%`;
 }
